@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   type Unit,
   type Order,
@@ -57,11 +57,16 @@ export default function Planner({
 }) {
   const [details, setDetails] = useState(false),
     [dense, setDense] = useState(true),
-    [hide, setHide] = useState(false);
+    [hide, setHide] = useState(
+      () => typeof window !== "undefined" && window.innerWidth <= 850,
+    );
   const today = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date());
-  const [start, setStart] = useState(today),
+  const board = useRef<HTMLDivElement>(null);
+  const [focus, selectDay] = useState(today),
+    [kind, choose] = useState(""),
+    [start, move] = useState(today),
     [zoom, Z] = useState(80),
     [wide, W] = useState(false),
     [q, Q] = useState(""),
@@ -72,6 +77,20 @@ export default function Planner({
     [undo, U] = useState<Order[][]>([]),
     [tab, T] = useState("Chờ xếp");
   const [until, D] = useState(add(today, 1));
+  const setStart = (d: string) => {
+    move(d);
+    selectDay(d);
+    D(add(d, 1));
+    if (board.current) board.current.scrollLeft = 0;
+  };
+  const weekday = (d: string) =>
+    ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][new Date(d).getUTCDay()];
+  const tone = (d: string) =>
+    [
+      d === today ? "now" : "",
+      d === focus ? "picked" : "",
+      ["T7", "CN"].includes(weekday(d)) ? "weekend" : "",
+    ].join(" ");
   const days = Array.from({ length: 31 }, (_, i) => add(start, i));
   const availability = days.map((d) => stock(orders, rooms, d));
   const room = (id: string) => rooms.find((r) => r.id === id);
@@ -80,13 +99,30 @@ export default function Planner({
   const all = orders
     .filter(active)
     .flatMap((b) => b.stays.map((s) => ({ b, s })));
-  const match = (b: Order) =>
-    [b.name, b.id, b.phone, b.source, ...b.stays.map((s) => room(s.room)?.code)]
-      .join(" ")
+  const norm = (v: string) =>
+    v
       .toLowerCase()
-      .includes(q.trim().toLowerCase());
-  const waiting = all.filter(({ s }) => !s.room);
-  const outside = all.filter(({ s }) => room(s.room)?.kind === "external");
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/\s/g, "");
+  const fits = (s: Stay) =>
+    !kind ||
+    (kind === "Căn Host" ? room(s.room)?.kind === "external" : s.type === kind);
+  const match = (b: Order) =>
+    norm(
+      [
+        b.name,
+        b.id,
+        b.phone,
+        b.source,
+        ...b.stays.map((s) => room(s.room)?.code),
+      ].join(" "),
+    ).includes(norm(q));
+  const waiting = all.filter(({ b, s }) => !s.room && match(b) && fits(s));
+  const outside = all.filter(
+    ({ b, s }) => room(s.room)?.kind === "external" && fits(s) && match(b),
+  );
   const debt = outside.reduce((n, { s }) => n + s.cost - s.sent, 0);
   const open = (b: Order) => {
     X("");
@@ -96,9 +132,9 @@ export default function Planner({
     const s = {
       line: 1,
       id: uid(),
-      type: kinds[0],
-      start,
-      end: add(start, 1),
+      type: kinds.includes(kind) ? kind : kinds[0],
+      start: focus,
+      end: add(focus, 1),
       room: "",
       cost: 0,
       sent: 0,
@@ -136,6 +172,7 @@ export default function Planner({
       return X("Chưa lưu. Kiểm tra thông báo phía trên.");
     U([...undo.slice(-9), orders]);
     if (edit && !orders.some((o) => o.id === edit.id)) {
+      choose("");
       T("Chờ xếp");
       setHide(false);
       Q("");
@@ -227,24 +264,27 @@ export default function Planner({
       ),
     });
   }
+  const scoped = all.filter(({ s, b }) => fits(s) && match(b));
+  const count = (field: "start" | "end") =>
+    scoped.filter((x) => x.s[field] === focus).length;
   const filters = [
     "Chờ xếp",
     "Tất cả",
-    "Đến hôm nay",
-    "Đi hôm nay",
+    "Khách đến",
+    "Khách đi",
     "Còn thu",
     "Nợ Host",
     "Tìm căn trống",
   ];
-  const shown = all.filter(
+  const shown = scoped.filter(
     ({ b, s }) =>
       match(b) &&
       (tab === "Chờ xếp"
         ? !s.room
-        : tab === "Đến hôm nay"
-          ? s.start === today
-          : tab === "Đi hôm nay"
-            ? s.end === today
+        : tab === "Khách đến"
+          ? s.start === focus
+          : tab === "Khách đi"
+            ? s.end === focus
             : tab === "Còn thu"
               ? b.paid < b.gross
               : tab === "Nợ Host"
@@ -254,13 +294,46 @@ export default function Planner({
   const [expanded, toggleDay] = useState<Record<string, boolean>>({});
   const groupsByDay = new Map<string, typeof shown>();
   for (const item of shown) {
-    const key = tab === "Đi hôm nay" ? item.s.end : item.s.start;
+    const key = tab === "Khách đi" ? item.s.end : item.s.start;
     const group = groupsByDay.get(key) ?? [];
     group.push(item);
     groupsByDay.set(key, group);
   }
   const dates = [...groupsByDay.keys()].sort();
-  const groups = [...kinds, "Căn Host"];
+  const categories = [...kinds, "Căn Host"];
+  const groups = categories.filter(
+    (g) => !kind || kind === g || g === "Căn Host",
+  );
+  const selected = (r: Unit) =>
+    !kind || (kind === "Căn Host" ? r.kind === "external" : r.type === kind);
+  const available = pool
+    .filter(
+      (r) =>
+        r.kind === "internal" &&
+        selected(r) &&
+        norm(r.code).includes(norm(q)) &&
+        !all.some(
+          ({ s }) => s.room === r.id && s.start < until && focus < s.end,
+        ),
+    )
+    .sort((a, b) => a.code.localeCompare(b.code, "vi", { numeric: true }));
+  const locate = (id: string) => {
+    const g = room(id)?.type;
+    F(fold.filter((x) => x !== g));
+    requestAnimationFrame(() => {
+      const el = document.getElementById("unit-" + id);
+      if (el && board.current) {
+        board.current.scrollTop +=
+          el.getBoundingClientRect().top -
+          board.current.getBoundingClientRect().top -
+          board.current.clientHeight / 2;
+        board.current.scrollLeft = days.indexOf(focus) * zoom;
+        el.focus({ preventScroll: true });
+      }
+    });
+    if (window.innerWidth < 850) setHide(true);
+  };
+
   const grid = { gridTemplateColumns: "116px repeat(31," + zoom + "px)" };
   return (
     <div
@@ -292,9 +365,21 @@ export default function Planner({
           />
           <button onClick={() => setStart(add(start, 7))}>7 ngày ›</button>
           <input
-            placeholder="Tên, mã đơn, căn, SĐT"
+            type="search"
+            aria-label="Tìm đơn"
+            placeholder={
+              !hide && tab === "Tìm căn trống"
+                ? "Lọc mã căn trống"
+                : "Tên, mã đơn, căn, SĐT"
+            }
             value={q}
-            onChange={(e) => Q(e.target.value)}
+            onChange={(e) => {
+              Q(e.target.value);
+              if (e.target.value && (hide || tab !== "Tìm căn trống")) {
+                T("Tất cả");
+                setHide(false);
+              }
+            }}
           />
           <button onClick={() => Z(zoom === 80 ? 112 : zoom === 112 ? 48 : 80)}>
             Zoom {zoom}px
@@ -322,7 +407,32 @@ export default function Planner({
             {dense ? "Dòng rộng" : "Dòng gọn"}
           </button>
         </div>
-        <div className="tools">
+        <div className="tools filters">
+          <select
+            value={kind}
+            aria-label="Loại căn"
+            onChange={(e) => {
+              if (e.target.value === "Căn Host" && tab === "Tìm căn trống")
+                setHide(true);
+              choose(e.target.value);
+              F([]);
+              if (board.current) board.current.scrollTop = 0;
+            }}
+          >
+            <option value="">Tất cả loại căn</option>
+            {categories.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <button
+            className="focusDate"
+            onClick={() => {
+              T("Khách đến");
+              setHide(false);
+            }}
+          >
+            {focus === today ? "Hôm nay" : weekday(focus)} · {date(focus)}
+          </button>
           {filters
             .filter((t) => t !== "Nợ Host" || can("settle"))
             .map((t) => (
@@ -335,15 +445,23 @@ export default function Planner({
                       !hide &&
                       (t !== "Chờ xếp" || waiting.length > 0),
                   );
+                  if (t === "Tìm căn trống") {
+                    Q("");
+                    if (kind === "Căn Host") choose("");
+                  }
                   T(t);
                 }}
               >
                 {t}
-                {t === "Chờ xếp"
-                  ? " · " + new Set(waiting.map((x) => x.b.id)).size
-                  : t === "Nợ Host"
-                    ? " · " + cash(debt)
-                    : ""}
+                {t === "Khách đến"
+                  ? " · " + count("start")
+                  : t === "Khách đi"
+                    ? " · " + count("end")
+                    : t === "Chờ xếp"
+                      ? " · " + new Set(waiting.map((x) => x.b.id)).size
+                      : t === "Nợ Host"
+                        ? " · " + cash(debt)
+                        : ""}
               </button>
             ))}
         </div>
@@ -351,9 +469,14 @@ export default function Planner({
       {!edit && error && <p role="alert">{error}</p>}
       <div className="workspace">
         {!hide && (tab !== "Chờ xếp" || waiting.length > 0) && (
-          <aside className="queue">
+          <aside className={"queue " + (tab === "Chờ xếp" ? "initial" : "")}>
             <div className="qhead">
-              <strong>{tab}</strong>
+              <strong>
+                {tab}
+                {["Khách đến", "Khách đi"].includes(tab)
+                  ? " · " + date(focus)
+                  : ""}
+              </strong>
               <button aria-label="Đóng danh sách" onClick={() => setHide(true)}>
                 ×
               </button>
@@ -361,32 +484,49 @@ export default function Planner({
             <div className="tray">
               {tab === "Tìm căn trống" ? (
                 <>
-                  Từ {date(start)} đến{" "}
-                  <input
-                    type="date"
-                    value={until}
-                    onChange={(e) => D(e.target.value)}
-                  />
-                  {until <= start
-                    ? "Chọn ngày đi sau ngày đầu lịch"
-                    : pool
-                        .filter(
-                          (r) =>
-                            r.kind === "internal" &&
-                            !all.some(
-                              ({ s }) =>
-                                s.room === r.id &&
-                                s.start < until &&
-                                start < s.end,
-                            ),
-                        )
-                        .map((r) => (
-                          <span key={r.id}>
-                            {r.code} · {r.type}
-                          </span>
-                        ))}
+                  <label>
+                    Nhận phòng
+                    <input
+                      aria-label="Ngày nhận tìm căn"
+                      type="date"
+                      value={focus}
+                      onChange={(e) => {
+                        if (e.target.value) setStart(e.target.value);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Trả phòng
+                    <input
+                      aria-label="Ngày trả tìm căn"
+                      type="date"
+                      min={add(focus, 1)}
+                      value={until}
+                      onChange={(e) => D(e.target.value)}
+                    />
+                  </label>
+                  {until <= focus ? (
+                    "Chọn ngày trả sau ngày nhận"
+                  ) : (
+                    <>
+                      <p>
+                        {available.length} căn nội bộ · {nights(focus, until)}{" "}
+                        đêm
+                      </p>
+                      {available.map((r) => (
+                        <button
+                          className="freeRoom"
+                          key={r.id}
+                          onClick={() => locate(r.id)}
+                        >
+                          {r.code} · {r.type} ↗
+                        </button>
+                      ))}
+                    </>
+                  )}
                   <small>
-                    Chỉ xét lịch đã xếp. Kiểm tra tồn sau đơn chờ bên dưới.
+                    Chỉ xét lịch đã xếp. Tồn trên lịch đã trừ cả đơn chờ. Xóa
+                    tìm kiếm để xem mọi mã căn.
                   </small>
                 </>
               ) : (
@@ -431,7 +571,7 @@ export default function Planner({
                               <button
                                 className="qcard"
                                 key={s.id}
-                                draggable={!b.locked}
+                                draggable={!b.locked && can("assign")}
                                 onDragStart={(e) =>
                                   e.dataTransfer.setData("text/plain", s.id)
                                 }
@@ -478,7 +618,7 @@ export default function Planner({
             </div>
           </aside>
         )}
-        <div className="board">
+        <div className="board" ref={board}>
           <div className="sticky top-0 z-30">
             {["Ngày", ...kinds, "Tổng trống"].map((name, i) => (
               <div
@@ -486,12 +626,18 @@ export default function Planner({
                 style={grid}
                 key={name}
               >
-                <b>{name}</b>
+                <b>
+                  {i === 5 && !details && kinds.includes(kind)
+                    ? "Trống · " + kind
+                    : name}
+                </b>
                 {days.map((d, j) => {
                   const n =
-                    i === 5
-                      ? availability[j].reduce((x, y) => x + y, 0)
-                      : availability[j][i - 1];
+                    i === 5 && !details && kinds.includes(kind)
+                      ? availability[j][kinds.indexOf(kind)]
+                      : i === 5
+                        ? availability[j].reduce((x, y) => x + y, 0)
+                        : availability[j][i - 1];
                   return (
                     <div
                       key={d}
@@ -502,7 +648,7 @@ export default function Planner({
                               .join(" · ")
                           : undefined
                       }
-                      className={d === today ? "now" : ""}
+                      className={tone(d)}
                       style={
                         i
                           ? {
@@ -519,7 +665,22 @@ export default function Planner({
                           : {}
                       }
                     >
-                      {i ? n : date(d)}
+                      {i ? (
+                        n
+                      ) : (
+                        <button
+                          aria-label={"Xem ngày " + d}
+                          aria-pressed={focus === d}
+                          onClick={() => {
+                            selectDay(d);
+                            D(add(d, 1));
+                            T("Khách đến");
+                            setHide(false);
+                          }}
+                        >
+                          <span>{weekday(d)}</span> {date(d)}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -528,6 +689,7 @@ export default function Planner({
           </div>
           {groups.map((g) => {
             const rs = pool
+              .filter(selected)
               .filter((r) =>
                 g === "Căn Host"
                   ? r.kind === "external"
@@ -536,6 +698,7 @@ export default function Planner({
               .sort((a, b) =>
                 a.code.localeCompare(b.code, "vi", { numeric: true }),
               );
+            if (!rs.length) return null;
             return (
               <div key={g}>
                 <button
@@ -555,6 +718,8 @@ export default function Planner({
                     <div
                       key={r.id}
                       className="line unit"
+                      id={"unit-" + r.id}
+                      tabIndex={-1}
                       style={grid}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
@@ -590,7 +755,7 @@ export default function Planner({
                         {r.kind === "external" && <small> {host(r)}</small>}
                       </b>
                       {days.map((d) => (
-                        <div key={d} className={d === today ? "now" : ""} />
+                        <div key={d} className={tone(d)} />
                       ))}
                       {all
                         .filter(
@@ -627,8 +792,12 @@ export default function Planner({
                             <button
                               key={s.id}
                               className="bar"
+                              data-state={
+                                s.cost ? "host" : statuses.indexOf(b.status)
+                              }
+                              aria-label={info}
                               title={info}
-                              draggable={!b.locked}
+                              draggable={!b.locked && can("assign")}
                               onDragStart={(e) =>
                                 e.dataTransfer.setData("text/plain", s.id)
                               }
@@ -652,7 +821,8 @@ export default function Planner({
                                     ][statuses.indexOf(b.status)],
                               }}
                             >
-                              {!b.locked &&
+                              {can("assign") &&
+                                !b.locked &&
                                 s.end <= add(start, 31) &&
                                 !b.stays.some(
                                   (t) => t.line === s.line && t.start === s.end,

@@ -237,6 +237,7 @@ function Hosts({ b, send }: { b: State["board"]; send: Send }) {
   );
 }
 export default function Team() {
+  const [compact, collapse] = useState(false);
   const [state, S] = useState<State | null>(null),
     [busy, B] = useState(true),
     [msg, M] = useState(""),
@@ -365,9 +366,40 @@ export default function Team() {
     can("audit") && "Nhật ký",
   ];
   return (
-    <main className="tm">
+    <main
+      className={
+        rev && tab === "Lịch"
+          ? "tm calendar" + (compact ? " collapsed" : "")
+          : "tm"
+      }
+    >
       <header>
-        <strong>RIVERGATE</strong>
+        {rev > 0 && tab === "Lịch" && (
+          <button
+            className="toggle"
+            title={compact ? "Mở menu" : "Thu menu"}
+            aria-label={compact ? "Mở menu" : "Thu menu"}
+            aria-expanded={!compact}
+            onClick={() => collapse(!compact)}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <path d="M1 4h16M1 9h16M1 14h16" />
+            </svg>
+          </button>
+        )}
+        <strong>
+          <svg width="25" height="24" viewBox="0 0 25 24" fill="#60e4cd">
+            <path d="M1 20V9l6-3v14zm8 0V4l6-3v19zm8 0V7l6 3v10zM1 22h22v1H1z" />
+          </svg>
+          RIVERGATE
+        </strong>
         {rev > 0 &&
           tabs.map(
             (t) =>
@@ -376,6 +408,7 @@ export default function Team() {
                   key={t}
                   className={tab === t ? "go" : ""}
                   onClick={() => {
+                    collapse(false);
                     O("");
                     T(t);
                   }}
@@ -434,7 +467,7 @@ export default function Team() {
           )}
         </section>
       ) : (
-        <div key={epoch}>
+        <div className="stage" key={epoch}>
           {tab === "Lịch" && (
             <Planner
               admin={admin}
