@@ -1,41 +1,12 @@
 "use client";
 import { useState } from "react";
 import { active, uid, type Order } from "../schedule";
-const methods = [
-  "Tiền mặt VND",
-  "Chuyển khoản",
-  "POS",
-  "Tiền mặt USD",
-  "OTA thu hộ",
-  "Khác",
-];
-const money = (n: number) => n.toLocaleString("vi-VN") + " đ";
-const time = (d: string) =>
-  new Date(d).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-export type Receipt = {
-  id: string;
-  order: string;
-  amount: number;
-  fee: number;
-  method: string;
-  account: string;
-  collector: string;
-  note: string;
-  stamp: string;
-  status: "Chờ duyệt" | "Đã duyệt" | "Từ chối";
-  reviewer?: string;
-  at?: string;
-  reason?: string;
-  usd?: number;
-  rate?: number;
-  quote?: string;
-  image?: string;
-};
-export const pending = (rows: Receipt[], id: string) =>
-  rows.reduce(
-    (n, r) => n + (r.order === id && r.status === "Chờ duyệt" ? r.amount : 0),
-    0,
-  );
+import {
+  methods,
+  vnd as money,
+  pending,
+  type Income as Receipt,
+} from "./ledger";
 const field =
   "block w-full rounded-lg border border-slate-200 bg-white p-2 text-sm";
 const button =
@@ -62,7 +33,7 @@ export default function Cash({
   rows,
   accounts,
   initial,
-  review,
+  selectOrder,
   write,
 }: {
   name: string;
@@ -71,7 +42,7 @@ export default function Cash({
   rows: Receipt[];
   accounts: string[];
   initial: string;
-  review: boolean;
+  selectOrder: (s: string) => void;
   write: (
     rows: Receipt[],
     orders: Order[],
@@ -85,11 +56,10 @@ export default function Cash({
     [who] = useState(name),
     [note, N] = useState(""),
     [bank, B] = useState(""),
-    [account, C] = useState(accounts[0] || ""),
+    [account, C] = useState(""),
     [err, X] = useState(""),
-    [filter, F] = useState(review ? "Chờ duyệt" : "Tất cả"),
-    [query, Q] = useState(""),
-    [day, D] = useState(""),
+    [search, find] = useState(""),
+    [ref, Ref] = useState(""),
     [fx, R] = useState<{ rate: number; quote: string } | null>(null),
     [busy, L] = useState(false),
     [img, P] = useState(""),
@@ -142,6 +112,22 @@ export default function Cash({
         ))
     )
       return;
+    if (
+      !usd &&
+      !confirm(
+        "Gửi phiếu " +
+          money(amount + fee) +
+          " · " +
+          method +
+          (transfer ? " · " + account : "") +
+          " cho " +
+          order.name +
+          " (" +
+          order.id +
+          ")?",
+      )
+    )
+      return;
     const r: Receipt = {
       id: uid(),
       order: id,
@@ -153,6 +139,7 @@ export default function Cash({
       stamp: new Date().toISOString(),
       status: "Chờ duyệt",
       note,
+      ref,
       image: img,
       ...(usd ? { usd: Number(amt), rate: fx?.rate, quote: fx?.quote } : {}),
     };
@@ -170,394 +157,282 @@ export default function Cash({
       K(fileKey + 1);
       X("");
       R(null);
-      F("Tất cả");
-      Q("");
-      D("");
+      Ref("");
+      C("");
+      if (usd) void load();
     }
   }
-  async function decide(r: Receipt, ok: boolean) {
-    const o = orders.find((x) => x.id === r.order);
-    if (!who.trim()) return X("Nhập tên kế toán trước khi duyệt.");
-    if (
-      r.status !== "Chờ duyệt" ||
-      !o ||
-      !active(o) ||
-      o.paid + r.amount > o.gross
-    )
-      return X("Cần kiểm tra lại booking.");
-    const reason = ok ? "" : prompt("Lý do từ chối")?.trim();
-    if (!ok && !reason) return;
-    if (
-      ok &&
-      !confirm(
-        "Duyệt " +
-          money(r.amount) +
-          " tiền phòng cho " +
-          o.id +
-          " · " +
-          o.name +
-          "?",
-      )
-    )
-      return;
-    const next: Receipt = {
-      ...r,
-      status: ok ? "Đã duyệt" : "Từ chối",
-      reason,
-      at: new Date().toISOString(),
-      reviewer: who.trim(),
-    };
-    if (
-      await write(
-        rows.map((x) => (x.id === r.id ? next : x)),
-        orders.map((x) =>
-          ok && x.id === o.id ? { ...x, paid: x.paid + r.amount } : x,
-        ),
-        accounts,
-        ok ? "Đã duyệt và cập nhật lịch." : "Đã từ chối phiếu.",
-      )
-    )
-      X("");
-  }
-  const shown = rows.filter(
-    (r) =>
-      (review || !id || r.order === id) &&
-      (filter === "Tất cả" || r.status === filter) &&
-      (!day ||
-        new Date(r.stamp).toLocaleDateString("sv-SE", {
-          timeZone: "Asia/Ho_Chi_Minh",
-        }) === day) &&
-      [
-        r.order,
-        r.method,
-        r.account,
-        r.collector,
-        r.note,
-        orders.find((o) => o.id === r.order)?.name,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
   return (
-    <div className="space-y-4 text-sm">
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-        Phiếu được ghi theo tài khoản đăng nhập. Chỉ phiếu đã duyệt mới trừ số
-        còn thiếu.
-      </div>
+    <section className="card capture">
+      <h2>Lập phiếu thu</h2>
+      <p>Người lập · {who}</p>
       {err && (
-        <p role="alert" className="bg-red-50 p-3 text-red-800">
+        <p className="warn" role="alert">
           {err}
         </p>
       )}
-      <section className="rounded-xl border border-teal-100 bg-white p-5">
-        <label>
-          {review ? "Tên kế toán" : "Người thu"}
-          <input className={field} value={who} readOnly />
-        </label>
-        {!review && (
-          <form
-            className="mt-3 space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            <label>
-              Booking
-              <select
-                required
-                className={field}
-                value={id}
-                onChange={(e) => {
-                  I(e.target.value);
-                  A("");
-                  N("");
-                  P("");
-                  K(fileKey + 1);
-                  X("");
-                }}
-              >
-                <option value="">Chọn booking</option>
-                {orders.filter(active).map((o) => (
+      <form
+        className="rgForm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            Tìm nhanh
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => find(e.target.value)}
+              placeholder="Khách, điện thoại hoặc mã booking"
+            />
+          </label>
+          <label>
+            Booking
+            <select
+              required
+              className={field}
+              value={id}
+              onChange={(e) => {
+                I(e.target.value);
+                selectOrder(e.target.value);
+                Ref("");
+                A("");
+                N("");
+                P("");
+                K(fileKey + 1);
+                X("");
+              }}
+            >
+              <option value="">Chọn booking</option>
+              {orders
+                .filter(
+                  (o) =>
+                    active(o) &&
+                    (o.id === id ||
+                      [o.id, o.name, o.phone]
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(search.trim().toLowerCase())),
+                )
+                .map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.id} · {o.name} · {money(o.gross - o.paid)}
                   </option>
                 ))}
+            </select>
+          </label>
+          {order && (
+            <div className="rgmetrics">
+              {[
+                ["Giá booking", order.gross],
+                ["Đã ghi nhận", order.paid],
+                ["Còn thiếu trên lịch", outstanding],
+                ["Đang chờ duyệt", wait],
+                ["Có thể thu thêm", available],
+              ].map(([k, n]) => (
+                <div key={k}>
+                  {k}
+                  <strong className="block text-lg text-teal-900">
+                    {money(Number(n))}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="grid gap-3 md:grid-cols-2">
+            <label>
+              Phương thức
+              <select
+                className={field}
+                value={method}
+                onChange={(e) => {
+                  M(e.target.value);
+                  Ref("");
+                  C("");
+                  if (e.target.value === "Tiền mặt USD") void load();
+                  A("");
+                  R(null);
+                  X("");
+                }}
+              >
+                {methods.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
               </select>
             </label>
-            {order && (
-              <div className="grid grid-cols-2 gap-3 rounded-xl bg-teal-50 p-4 md:grid-cols-4">
-                {[
-                  ["Đã ghi nhận", order.paid],
-                  ["Còn thiếu trên lịch", outstanding],
-                  ["Đang chờ duyệt", wait],
-                  ["Có thể thu thêm", available],
-                ].map(([k, n]) => (
-                  <div key={k}>
-                    {k}
-                    <strong className="block text-lg text-teal-900">
-                      {money(Number(n))}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="grid gap-3 md:grid-cols-2">
+            <label>
+              {usd ? "Số USD" : "Tiền phòng (VND)"}
+              <input
+                className={field}
+                required
+                type="number"
+                min={usd ? 0.01 : 1}
+                step={usd ? 0.01 : 1}
+                value={amt}
+                onChange={(e) => A(e.target.value)}
+              />
+            </label>
+          </div>
+          {!usd && available > 0 && (
+            <button type="button" onClick={() => A(String(available))}>
+              Thu hết · {money(available)}
+            </button>
+          )}
+          {transfer && (
+            <div className="space-y-2">
               <label>
-                Phương thức
+                Tài khoản nhận
                 <select
                   className={field}
-                  value={method}
-                  onChange={(e) => {
-                    M(e.target.value);
-                    A("");
-                    R(null);
-                    X("");
-                  }}
+                  value={account}
+                  onChange={(e) => C(e.target.value)}
+                  required
                 >
-                  {methods.map((m) => (
-                    <option key={m}>{m}</option>
+                  <option value="">Chọn tài khoản</option>
+                  {accounts.map((a) => (
+                    <option key={a}>{a}</option>
                   ))}
                 </select>
               </label>
-              <label>
-                {usd ? "Số USD" : "Tiền phòng (VND)"}
+              <div hidden={!admin} className={admin ? "flex gap-2" : ""}>
                 <input
                   className={field}
-                  required
-                  type="number"
-                  min={usd ? 0.01 : 1}
-                  step={usd ? 0.01 : 1}
-                  value={amt}
-                  onChange={(e) => A(e.target.value)}
+                  placeholder="Ngân hàng · tên · 4 số cuối"
+                  value={bank}
+                  onChange={(e) => B(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={button}
+                  onClick={async () => {
+                    const a = bank.trim();
+                    if (
+                      !a ||
+                      accounts.some((x) => x.toLowerCase() === a.toLowerCase())
+                    )
+                      return X("Tên tài khoản trống hoặc đã có.");
+                    if (
+                      await write(
+                        rows,
+                        orders,
+                        [...accounts, a],
+                        "Đã thêm tài khoản.",
+                      )
+                    ) {
+                      C(a);
+                      B("");
+                      X("");
+                    }
+                  }}
+                >
+                  Thêm tài khoản
+                </button>
+              </div>
+            </div>
+          )}
+          {usd && (
+            <div className="space-y-2">
+              <button
+                className={button}
+                disabled={busy}
+                type="button"
+                onClick={() => load()}
+              >
+                Lấy tỷ giá Vietcombank
+              </button>{" "}
+              <a
+                className="underline"
+                href="https://www.vietcombank.com.vn/vi-VN/To-chuc/Trang-chu-DCTC/KHTC---Ti-gia---DCTC"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Bảng tỷ giá
+              </a>
+              <label className="block">
+                Hoặc đọc XML ngân hàng
+                <input
+                  type="file"
+                  accept=".xml"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) load(f);
+                  }}
                 />
               </label>
+              {fx && (
+                <p>
+                  Mua tiền mặt {fx.rate} VND/USD · {fx.quote} · Kiểm tra thời
+                  điểm trước khi gửi.
+                </p>
+              )}
             </div>
-            {transfer && (
-              <div className="space-y-2">
-                <label>
-                  Tài khoản nhận
-                  <select
-                    className={field}
-                    value={account}
-                    onChange={(e) => C(e.target.value)}
-                    required
-                  >
-                    <option value="">Chọn tài khoản</option>
-                    {accounts.map((a) => (
-                      <option key={a}>{a}</option>
-                    ))}
-                  </select>
-                </label>
-                <div hidden={!admin} className={admin ? "flex gap-2" : ""}>
-                  <input
-                    className={field}
-                    placeholder="Ngân hàng · tên · 4 số cuối"
-                    value={bank}
-                    onChange={(e) => B(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className={button}
-                    onClick={async () => {
-                      const a = bank.trim();
-                      if (
-                        !a ||
-                        accounts.some(
-                          (x) => x.toLowerCase() === a.toLowerCase(),
-                        )
-                      )
-                        return X("Tên tài khoản trống hoặc đã có.");
-                      if (
-                        await write(
-                          rows,
-                          orders,
-                          [...accounts, a],
-                          "Đã thêm tài khoản.",
-                        )
-                      ) {
-                        C(a);
-                        B("");
-                        X("");
-                      }
-                    }}
-                  >
-                    Thêm tài khoản
-                  </button>
-                </div>
-              </div>
-            )}
-            {usd && (
-              <div className="space-y-2">
-                <button
-                  className={button}
-                  disabled={busy}
-                  type="button"
-                  onClick={() => load()}
-                >
-                  Lấy tỷ giá Vietcombank
-                </button>{" "}
-                <a
-                  className="underline"
-                  href="https://www.vietcombank.com.vn/vi-VN/To-chuc/Trang-chu-DCTC/KHTC---Ti-gia---DCTC"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Bảng tỷ giá
-                </a>
-                <label className="block">
-                  Hoặc đọc XML ngân hàng
-                  <input
-                    type="file"
-                    accept=".xml"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) load(f);
-                    }}
-                  />
-                </label>
-                {fx && (
-                  <p>
-                    Mua tiền mặt {fx.rate} VND/USD · {fx.quote} · Kiểm tra thời
-                    điểm trước khi gửi.
-                  </p>
-                )}
-              </div>
-            )}
-            <label className="block">
-              Nội dung / mã giao dịch
-              <input
-                className={field}
-                value={note}
-                onChange={(e) => N(e.target.value)}
-              />
-            </label>
-            <label className="block">
-              Ảnh chứng từ tùy chọn, tối đa 300 KB
-              <input
-                key={fileKey}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className={field}
-                onChange={(e) => {
-                  P("");
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  if (
-                    f.size > 300000 ||
-                    !["image/jpeg", "image/png", "image/webp"].includes(f.type)
-                  ) {
-                    e.target.value = "";
-                    return X("Chọn ảnh PNG, JPG hoặc WebP dưới 300 KB.");
-                  }
-                  const reader = new FileReader();
-                  L(true);
-                  reader.onload = () => P(String(reader.result));
-                  reader.onloadend = () => L(false);
-                  reader.readAsDataURL(f);
-                }}
-              />
-            </label>
-            <p>
-              Tiền phòng {money(amount)}{" "}
-              {method === "POS" && " · Phụ thu POS 3% " + money(fee)} ·{" "}
-              <strong>Tổng {money(amount + fee)}</strong>
+          )}
+          <label className="block">
+            Mã giao dịch (nếu có)
+            <input
+              maxLength={100}
+              value={ref}
+              onChange={(e) => Ref(e.target.value)}
+            />
+          </label>
+          <label>
+            Ghi chú
+            <input
+              className={field}
+              maxLength={1000}
+              value={note}
+              onChange={(e) => N(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Ảnh chứng từ tùy chọn, tối đa 300 KB
+            <input
+              key={fileKey}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className={field}
+              onChange={(e) => {
+                P("");
+                const f = e.target.files?.[0];
+                if (!f) return;
+                if (
+                  f.size > 300000 ||
+                  !["image/jpeg", "image/png", "image/webp"].includes(f.type)
+                ) {
+                  e.target.value = "";
+                  return X("Chọn ảnh PNG, JPG hoặc WebP dưới 300 KB.");
+                }
+                const reader = new FileReader();
+                L(true);
+                reader.onload = () => P(String(reader.result));
+                reader.onerror = () =>
+                  X("Không thể đọc ảnh. Vui lòng chọn lại.");
+                reader.onloadend = () => L(false);
+                reader.readAsDataURL(f);
+              }}
+            />
+          </label>
+          <p>
+            Tiền phòng {money(amount)}{" "}
+            {method === "POS" && " · Phụ thu POS 3% " + money(fee)} ·{" "}
+            <strong>Tổng {money(amount + fee)}</strong>
+          </p>
+          {amount > available && (
+            <p className="text-red-700">
+              Vượt số có thể thu thêm. Kiểm tra các phiếu đang chờ.
             </p>
-            {amount > available && (
-              <p className="text-red-700">
-                Vượt số có thể thu thêm. Kiểm tra các phiếu đang chờ.
-              </p>
-            )}
-            <button
-              className={button}
-              disabled={busy || !order || amount <= 0 || amount > available}
-            >
-              Gửi kế toán
-            </button>
-          </form>
-        )}
-      </section>
-      <section className="rounded-xl border border-teal-100 bg-white p-4">
-        <div className="grid gap-2 md:grid-cols-3">
-          <select
-            className={field}
-            value={filter}
-            onChange={(e) => F(e.target.value)}
+          )}
+          <button
+            className={button}
+            disabled={busy || !order || amount <= 0 || amount > available}
           >
-            {["Tất cả", "Chờ duyệt", "Đã duyệt", "Từ chối"].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <input
-            type="date"
-            className={field}
-            value={day}
-            onChange={(e) => D(e.target.value)}
-          />
-          <input
-            className={field}
-            placeholder="Khách, mã đơn, người thu, tài khoản"
-            value={query}
-            onChange={(e) => Q(e.target.value)}
-          />
-        </div>
-        <p className="my-3">
-          {shown.length} phiếu · Tiền phòng{" "}
-          {money(shown.reduce((s, r) => s + r.amount, 0))} · Phụ thu{" "}
-          {money(shown.reduce((s, r) => s + r.fee, 0))} theo bộ lọc
-        </p>
-        {shown.map((r) => (
-          <article
-            key={r.id}
-            className="space-y-1 border-t border-slate-200 py-4"
-          >
-            <strong>
-              {r.order} · {orders.find((o) => o.id === r.order)?.name} ·{" "}
-              {money(r.amount)} · {r.status}
-            </strong>
-            <p>
-              {r.method} {r.account} · {r.collector} · {time(r.stamp)} ·{" "}
-              {r.note}
-            </p>
-            {!!r.fee && (
-              <p>
-                Phụ thu {money(r.fee)} · Tổng POS {money(r.amount + r.fee)}
-              </p>
-            )}
-            {r.usd && (
-              <p>
-                {r.usd} USD × {r.rate} · {r.quote}
-              </p>
-            )}
-            {r.image && (
-              <details>
-                <summary>Xem chứng từ</summary>
-                <img alt="Chứng từ" src={r.image} className="max-h-80" />
-              </details>
-            )}
-            {r.at && (
-              <p>
-                {r.reviewer} · {time(r.at)} · {r.reason}
-              </p>
-            )}
-            {review && r.status === "Chờ duyệt" && (
-              <div className="flex gap-3">
-                <button className={button} onClick={() => decide(r, true)}>
-                  Duyệt
-                </button>
-                <button
-                  className="text-red-700"
-                  onClick={() => decide(r, false)}
-                >
-                  Từ chối
-                </button>
-              </div>
-            )}
-          </article>
-        ))}
-      </section>
-    </div>
+            Gửi kế toán
+          </button>
+        </fieldset>
+      </form>
+    </section>
   );
 }

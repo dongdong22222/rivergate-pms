@@ -1,3 +1,13 @@
+import {
+  vnDay,
+  closeFor,
+  journal,
+  categories,
+  methods,
+  type Income,
+  type Payment,
+  type Closing,
+} from "../../team/ledger";
 import { createClient } from "@supabase/supabase-js";
 import { isDeepStrictEqual as equal } from "node:util";
 import { labels, type Member, type Board } from "../../team/model";
@@ -19,7 +29,14 @@ const pending = (rows: Receipt[], id: string) =>
   );
 function flatten(b: Board) {
   const rows: Row[] = [];
-  for (const kind of ["rooms", "hosts", "orders", "receipts"] as const)
+  for (const kind of [
+    "rooms",
+    "hosts",
+    "orders",
+    "receipts",
+    "payments",
+    "closings",
+  ] as const)
     for (const obj of b[kind] || []) rows.push({ kind, k: obj.id, body: obj });
   for (const a of b.accounts || [])
     rows.push({ kind: "accounts", k: a, body: a });
@@ -32,6 +49,8 @@ function unpack(rows: Row[]): Board {
     rooms: [],
     hosts: [],
     receipts: [],
+    payments: [],
+    closings: [],
     orders: [],
     accounts: [],
     books: {},
@@ -98,16 +117,37 @@ export async function POST(req: Request) {
     guard(me?.enabled, "Tài khoản PMS đã khóa hoặc chưa được cấp quyền.");
     const admin = me.role === "admin",
       can = (k: string) => admin || me.permissions.includes(k);
-    if (p.op === "ping") return Response.json({ rev, me });
+    if (p.op === "ping") return Response.json({ rev, me, today: vnDay() });
     const stale = "Dữ liệu vừa thay đổi. Tải lại bản chung trước khi lưu.";
     guard(p.op === "read" || p.rev === rev, stale);
     const { data: state, error } = await db.rpc("rvg_team_read");
     guard(!error && state, "Chưa đọc được dữ liệu nhóm.");
     guard(state.rev === rev, stale);
     const b = unpack(state.rows);
-    const base = structuredClone(flatten(b));
+    const stamp = new Date().toISOString(),
+      today = vnDay(stamp);
+    const ensureOpen = (day: string) =>
+      guard(
+        closeFor(b.closings, day)?.kind !== "close",
+        "Ngày đã chốt. Liên hệ Admin nếu cần mở lại.",
+      );
+    if (p.op === "proof") {
+      const x = (p.out ? b.payments : b.receipts).find(
+        (r: Income) => r.id === p.id,
+      );
+      guard(
+        x?.image &&
+          (can("approve") || (can("collect") && x.collectorId === user.id)),
+      );
+      return Response.json(
+        { image: x.image },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const base = p.op === "read" ? [] : structuredClone(flatten(b));
     let changes: unknown;
     if (p.op === "read") {
+      const closedToday = closeFor(b.closings, today)?.kind === "close";
       let snapshot = 0;
       if (!rev && admin) {
         const { data } = await db
@@ -155,6 +195,16 @@ export async function POST(req: Request) {
                   ]
                 : [],
         );
+      if (!can("approve")) {
+        b.payments = b.payments.filter(
+          (x) => can("collect") && x.collectorId === user.id,
+        );
+        b.closings = [];
+      }
+      for (const r of [...b.receipts, ...b.payments]) {
+        r.hasImage = !!r.image;
+        delete r.image;
+      }
       if (!can("collect") && !can("approve")) b.accounts = [];
       const members = admin
         ? (await db.from("rvg_members").select("*")).data || []
@@ -168,7 +218,16 @@ export async function POST(req: Request) {
               .limit(80)
           ).data || []
         : [];
-      return Response.json({ rev, me, board: b, members, logs, snapshot });
+      return Response.json({
+        rev,
+        me,
+        board: b,
+        members,
+        logs,
+        snapshot,
+        today,
+        closed: closedToday,
+      });
     }
     if (p.op === "member") {
       guard(
@@ -214,7 +273,7 @@ export async function POST(req: Request) {
         .limit(1)
         .single();
       guard(s && s.revision === p.snapshot, stale);
-      changes = flatten(s.payload);
+      changes = flatten({ ...s.payload, payments: [], closings: [] });
       valid(unpack(changes as Row[]));
     } else {
       guard(rev);
@@ -393,77 +452,200 @@ export async function POST(req: Request) {
           monthlyRent: 0,
         });
       } else if (p.op === "account") {
-        guard(admin && p.label?.trim() && !b.accounts.includes(p.label.trim()));
-        b.accounts.push(p.label.trim());
-      } else if (p.op === "collect") {
-        const r: Receipt = p.receipt;
         guard(
-          can("collect") &&
-            money(r.amount) &&
-            r.amount > 0 &&
-            !b.receipts.some((x) => x.id === r.id) &&
-            b.orders.some((o) => o.id === r.order && active(o)),
-        );
-        guard(
-          [
-            "Tiền mặt VND",
-            "Chuyển khoản",
-            "POS",
-            "Tiền mặt USD",
-            "OTA thu hộ",
-            "Khác",
-          ].includes(r.method),
-        );
-        if (r.method === "Chuyển khoản") guard(b.accounts.includes(r.account));
-        if (r.method === "Tiền mặt USD")
-          guard(
-            r.usd &&
-              r.rate &&
-              r.usd > 0 &&
-              r.rate > 0 &&
-              Math.round(r.usd * r.rate) === r.amount,
-          );
-        guard(
-          !r.image ||
-            (/^data:image\/(png|jpeg|webp);base64,/.test(r.image) &&
-              r.image.length < 410000),
-        );
-        guard(
-          typeof r.id === "string" &&
-            r.id &&
-            ["note", "account", "image", "quote"].every(
-              (k) =>
-                r[k as keyof Receipt] === undefined ||
-                typeof r[k as keyof Receipt] === "string",
+          admin &&
+            typeof p.label === "string" &&
+            p.label.trim() &&
+            p.label.length <= 120 &&
+            !b.accounts.some(
+              (a) => a.toLowerCase() === p.label.trim().toLowerCase(),
             ),
         );
-        const receipt: Receipt & { collectorId: string } = {
-          ...r,
-          collectorId: user.id,
+        b.accounts.push(p.label.trim());
+      } else if (p.op === "collect" || p.op === "spend") {
+        guard(can("collect"));
+        guard(
+          !p.postDay || p.postDay === today,
+          "Đã sang ngày mới. Tải lại trước khi lập phiếu.",
+        );
+        ensureOpen(today);
+        const out = p.op === "spend";
+        const r = p.receipt as Payment;
+        const all = [...b.receipts, ...b.payments];
+        guard(
+          r &&
+            typeof r.id === "string" &&
+            /^[a-zA-Z0-9_-]{1,80}$/.test(r.id) &&
+            !all.some((x) => x.id === r.id),
+          "Mã phiếu trùng hoặc sai.",
+        );
+        guard(
+          money(r.amount) &&
+            r.amount > 0 &&
+            r.amount <= 999999999999 &&
+            methods.includes(r.method),
+        );
+        guard(
+          !r.image ||
+            (typeof r.image === "string" &&
+              r.image.length < 410000 &&
+              /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(
+                r.image,
+              )),
+          "Ảnh không hợp lệ.",
+        );
+        guard(typeof r.note === "string" && r.note.length <= 1000);
+        if (r.method === "Chuyển khoản")
+          guard(b.accounts.includes(r.account), "Chọn tài khoản chuyển khoản.");
+        const ref = typeof r.ref === "string" ? r.ref.trim() : "";
+        guard(ref.length <= 100);
+        if (ref)
+          guard(
+            !all.some(
+              (x) =>
+                x.status !== "Từ chối" &&
+                x.ref?.trim().toUpperCase() === ref.toUpperCase() &&
+                x.method === r.method &&
+                x.account === (r.method === "Chuyển khoản" ? r.account : ""),
+            ),
+            "Mã giao dịch đã dùng cho cùng phương thức và tài khoản.",
+          );
+        const v: Income = {
+          id: r.id,
+          amount: r.amount,
+          method: r.method,
+          account: r.method === "Chuyển khoản" ? r.account : "",
+          note: r.note.trim(),
+          image: r.image || "",
+          ref,
+          order: out ? "" : r.order,
           fee: r.method === "POS" ? Math.round(r.amount * 0.03) : 0,
+          collectorId: user.id,
           collector: me.display_name,
-          stamp: new Date().toISOString(),
           status: "Chờ duyệt",
-          reviewer: undefined,
-          reason: undefined,
-          at: undefined,
+          stamp,
         };
-        b.receipts.push(receipt);
-      } else if (p.op === "review") {
-        const r = b.receipts.find((x) => x.id === p.id);
+        if (out) {
+          guard(
+            methods.slice(0, 2).includes(r.method) &&
+              categories.includes(r.category) &&
+              typeof r.payee === "string" &&
+              r.payee.trim() &&
+              r.payee.length <= 150 &&
+              v.note,
+            "Kiểm tra người nhận, nhóm chi và nội dung.",
+          );
+          guard(!r.roomId || b.rooms.some((x) => x.id === r.roomId));
+          b.payments.push({
+            ...v,
+            category: r.category,
+            payee: r.payee.trim(),
+            roomId: r.roomId || "",
+          });
+        } else {
+          const o = b.orders.find((o) => o.id === v.order && active(o));
+          guard(
+            o && v.amount <= o.gross - o.paid - pending(b.receipts, o.id),
+            "Vượt số còn thu hoặc đơn không hợp lệ.",
+          );
+          if (v.method === "Tiền mặt USD") {
+            guard(
+              typeof r.usd === "number" &&
+                r.usd > 0 &&
+                typeof r.rate === "number" &&
+                r.rate > 0 &&
+                Math.abs(Math.round(r.usd * 100) - r.usd * 100) < 0.00001 &&
+                Math.round(r.usd * r.rate) === v.amount &&
+                typeof r.quote === "string" &&
+                r.quote.length <= 160,
+              "Kiểm tra số USD và tỷ giá.",
+            );
+            v.usd = r.usd;
+            v.rate = r.rate;
+            v.quote = r.quote;
+          }
+          b.receipts.push(v);
+        }
+      } else if (p.op === "review" || p.op === "reviewSpend") {
+        const out = p.op === "reviewSpend";
+        const r = (out ? b.payments : b.receipts).find((x) => x.id === p.id);
         guard(
           can("approve") &&
             r?.status === "Chờ duyệt" &&
             typeof p.ok === "boolean",
         );
-        const o = b.orders.find((x) => x.id === r.order);
-        guard(o && active(o));
-        if (p.ok) o.paid += r.amount;
-        else guard(p.reason?.trim());
+        guard(
+          admin || r.collectorId !== user.id,
+          "Cần một người duyệt khác hoặc Admin.",
+        );
+        ensureOpen(vnDay(r.stamp));
+        if (!out && p.ok) {
+          const o = b.orders.find((x) => x.id === r.order);
+          guard(o && active(o));
+          o.paid += r.amount;
+        }
+        if (!p.ok)
+          guard(
+            typeof p.reason === "string" &&
+              p.reason.trim() &&
+              p.reason.length <= 500,
+            "Nhập lý do từ chối.",
+          );
         r.reviewer = me.display_name;
-        r.at = new Date().toISOString();
-        r.reason = p.ok ? "" : p.reason;
+        r.reviewerId = user.id;
+        r.at = stamp;
+        r.reason = p.ok ? "" : p.reason.trim();
         r.status = p.ok ? "Đã duyệt" : "Từ chối";
+      } else if (p.op === "close" || p.op === "reopen") {
+        const d = p.day;
+        guard(
+          can("approve") &&
+            typeof d === "string" &&
+            /^\d{4}-\d\d-\d\d$/.test(d) &&
+            d <= today &&
+            new Date(d).toISOString().slice(0, 10) === d,
+        );
+        guard(typeof p.note === "string" && p.note.length <= 500);
+        const log: Closing = {
+          id: crypto.randomUUID(),
+          day: d,
+          kind: p.op,
+          stamp,
+          by: me.display_name,
+          userId: user.id,
+          note: p.note.trim(),
+          rev: rev + 1,
+          lines: [],
+        };
+        if (p.op === "reopen") {
+          guard(
+            admin && log.note && closeFor(b.closings, d)?.kind === "close",
+            "Chỉ Admin được mở lại với lý do.",
+          );
+        } else {
+          ensureOpen(d);
+          const report = journal(b.receipts, b.payments, d);
+          guard(!report.pending, "Vẫn còn phiếu chờ trong ngày.");
+          guard(
+            Array.isArray(p.actual) && p.actual.length === report.lines.length,
+          );
+          log.lines = report.lines.map((l, i) => {
+            const value = p.actual[i];
+            guard(
+              value?.key === l.key &&
+                Number.isSafeInteger(value.actual) &&
+                Number.isSafeInteger(l.expected) &&
+                Number.isSafeInteger(value.actual - l.expected),
+              "Kiểm tra số đối chiếu.",
+            );
+            guard(
+              value.actual === l.expected || log.note,
+              "Nhập lý do chênh lệch trước khi chốt.",
+            );
+            return { ...l, actual: value.actual };
+          });
+        }
+        b.closings.push(log);
       } else if (p.op === "expenses") {
         guard(can("expenses") && /^\d{4}-\d\d$/.test(p.month));
         guard(

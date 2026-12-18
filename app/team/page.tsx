@@ -3,7 +3,9 @@ import { useEffect, useState, useRef } from "react";
 import { db } from "../Access";
 import { kinds } from "../schedule";
 import Planner from "./TeamPlanner";
-import Cash, { pending } from "./TeamCash";
+import Finance from "./Finance";
+import { pending, waiting } from "./ledger";
+
 import Monthly, { type Books } from "../Monthly";
 import { labels, roles, defaults, type State, type Member } from "./model";
 import "./team.css";
@@ -264,16 +266,29 @@ export default function Team() {
           throw Error("Không đăng nhập được. Kiểm tra email và mật khẩu.");
       }
       if (p) {
-        committed = (await request({ ...p, rev: state?.rev })).rev;
+        committed = (
+          await request({ ...p, postDay: state?.today, rev: state?.rev })
+        ).rev;
         saved = true;
       }
       if (!p || p.op === "member") E((x) => x + 1);
       const next: State = await request({ op: "read" });
+      if (!next.board.payments || !next.board.closings)
+        throw Error(
+          "Hãy cập nhật cả app/api/team/route.ts lên V1.6B rồi tải lại.",
+        );
       if (saved && next.rev !== committed) E((x) => x + 1);
       S(next);
       X(false);
       D(null);
-      if (saved) M("Đã lưu · Bản " + committed);
+      if (saved)
+        M(
+          (p?.op === "spend" || p?.op === "collect"
+            ? "Đã gửi kế toán · Chờ duyệt"
+            : "Đã lưu") +
+            " · Bản " +
+            committed,
+        );
       return true;
     } catch (e) {
       const err = e instanceof Error ? e.message : "Kiểm tra kết nối";
@@ -303,7 +318,10 @@ export default function Team() {
           location.reload();
           return;
         }
-        if (v.rev !== state?.rev) X(true);
+        if (v.today !== state?.today) {
+          M("Đã sang ngày mới theo giờ Việt Nam.");
+          X(true);
+        } else if (v.rev !== state?.rev) X(true);
       } catch {
         if (live && !lock.current) {
           S(null);
@@ -360,7 +378,9 @@ export default function Team() {
     "Lịch",
     can("host") && "Host",
     can("collect") && "Thu tiền",
+    can("collect") && "Phiếu chi",
     can("approve") && "Duyệt",
+    can("approve") && "Sổ quỹ",
     can("expenses") && "Chi phí",
     admin && "Nhân sự",
     can("audit") && "Nhật ký",
@@ -370,7 +390,9 @@ export default function Team() {
       className={
         rev && tab === "Lịch"
           ? "tm calendar" + (compact ? " collapsed" : "")
-          : "tm"
+          : ["Thu tiền", "Phiếu chi", "Duyệt", "Sổ quỹ"].includes(tab)
+            ? "tm moneyPage"
+            : "tm"
       }
     >
       <header>
@@ -414,6 +436,10 @@ export default function Team() {
                   }}
                 >
                   {t}
+                  {t === "Duyệt"
+                    ? " · " +
+                      [...b.receipts, ...b.payments].filter(waiting).length
+                    : ""}
                 </button>
               ),
           )}
@@ -500,37 +526,17 @@ export default function Team() {
           {tab === "Nhân sự" && admin && (
             <Members list={state.members} send={send} />
           )}
-          {((tab === "Thu tiền" && can("collect")) ||
-            (tab === "Duyệt" && can("approve"))) && (
-            <Cash
+          {((["Thu tiền", "Phiếu chi"].includes(tab) && can("collect")) ||
+            (["Duyệt", "Sổ quỹ"].includes(tab) && can("approve"))) && (
+            <Finance
               key={tab}
-              admin={admin}
-              name={me.display_name}
+              tab={tab}
+              state={state}
+              send={send}
               initial={order}
-              accounts={b.accounts}
-              orders={b.orders}
-              rows={b.receipts}
-              review={tab === "Duyệt"}
-              write={async (rows, _, accounts) => {
-                if (accounts.length > b.accounts.length)
-                  return send({ op: "account", label: accounts.at(-1) });
-                if (rows.length > b.receipts.length)
-                  return send({ op: "collect", receipt: rows[0] });
-                const r = rows.find((x) =>
-                  b.receipts.some(
-                    (y) => y.id === x.id && x.status !== y.status,
-                  ),
-                );
-                return (
-                  !!r &&
-                  send({
-                    op: "review",
-                    id: r.id,
-                    ok: r.status === "Đã duyệt",
-                    reason: r.reason,
-                  })
-                );
-              }}
+              proof={async (id, out) =>
+                (await request({ op: "proof", rev, id, out })).image
+              }
             />
           )}
           {tab === "Chi phí" && can("expenses") && (
@@ -589,7 +595,15 @@ export default function Team() {
                   #{l.rev} · {new Date(l.at).toLocaleString("vi-VN")} ·{" "}
                   {state.members.find((m) => m.user_id === l.actor)
                     ?.display_name || l.actor}{" "}
-                  · {l.action}
+                  ·{" "}
+                  {{
+                    collect: "Gửi phiếu thu",
+                    spend: "Gửi phiếu chi",
+                    review: "Xử lý phiếu thu",
+                    reviewSpend: "Xử lý phiếu chi",
+                    close: "Chốt ngày",
+                    reopen: "Mở lại ngày",
+                  }[l.action] || l.action}
                 </p>
               ))}
             </section>

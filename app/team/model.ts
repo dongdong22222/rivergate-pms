@@ -1,5 +1,5 @@
 import type { Order, Unit } from "../schedule";
-import type { Receipt } from "../Cash";
+import type { Income, Payment, Closing } from "./ledger";
 import type { Books } from "../Monthly";
 import type { Lease } from "../Lease";
 export type Room = Unit & {
@@ -13,7 +13,9 @@ export type Board = {
   rooms: Room[];
   hosts: Host[];
   orders: Order[];
-  receipts: Receipt[];
+  receipts: Income[];
+  payments: Payment[];
+  closings: Closing[];
   accounts: string[];
   books: Books;
 };
@@ -24,8 +26,8 @@ export const labels = {
   status: "Check-in/out",
   host: "Thêm Host, căn đối tác và nhập giá thuê",
   settle: "Xem nợ và trả Host",
-  collect: "Thu tiền",
-  approve: "Duyệt phiếu",
+  collect: "Lập phiếu thu và chi",
+  approve: "Duyệt thu chi và chốt ngày",
   expenses: "Chi phí và hợp đồng",
   audit: "Nhật ký",
 };
@@ -55,4 +57,6 @@ export type State = {
   members: Member[];
   logs: { rev: number; actor: string; action: string; at: string }[];
   snapshot: number;
+  today: string;
+  closed: boolean;
 };

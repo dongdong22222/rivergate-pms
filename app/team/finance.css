@@ -1,0 +1,379 @@
+.rgMoney {
+  max-width: 1480px;
+  margin: auto;
+  padding: 10px clamp(2px, 1.5vw, 28px) 60px;
+  color: #143941;
+  font:
+    14px/1.48 "Segoe UI",
+    Arial,
+    sans-serif;
+  --muted: #526f79;
+  --rule: #dce7e8;
+  --brand: #087969;
+  overflow-wrap: anywhere;
+}
+.rgMoney * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.rgMoney .between,
+.rgMoney .actions,
+.rgMoney .closeRow,
+.rgMoney .filtersB {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.rgMoney .actions {
+  justify-content: flex-end;
+}
+.rgMoney .mast {
+  margin-bottom: 16px;
+}
+.rgMoney .mast small {
+  font-weight: 700;
+  color: #087969;
+  letter-spacing: 1.6px;
+  font-size: 11px;
+}
+.rgMoney :is(h1, h2, p, fieldset) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rgMoney h1 {
+  font-size: clamp(22px, 2vw, 29px);
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+.rgMoney h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.rgMoney .card,
+.rgMoney .stats section {
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  padding: clamp(14px, 1.5vw, 24px);
+  margin-bottom: 16px;
+  box-shadow: 0 3px 9px #0f454506;
+}
+.rgMoney .stats,
+.rgMoney .columns,
+.rgMoney .rgmetrics,
+.rgMoney .pair {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+}
+.rgMoney .columns {
+  grid-template-columns: minmax(340px, 0.85fr) 1.25fr;
+}
+.rgMoney .pair,
+.rgMoney .rgmetrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rgMoney .stats section:first-child {
+  background: #10444b;
+  color: #f3fffd;
+  border-color: #10444b;
+}
+.rgMoney .stats section:first-child small {
+  color: #aee4dc;
+}
+.rgMoney .stats strong,
+.rgMoney .rgmetrics strong {
+  display: block;
+  font-size: clamp(18px, 1.75vw, 27px);
+  letter-spacing: -0.5px;
+  font-weight: 680;
+  margin: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.rgMoney small,
+.rgMoney p {
+  color: var(--muted);
+  display: block;
+}
+.rgMoney small {
+  font-size: 12px;
+}
+.rgMoney .rgmetrics {
+  background: #edf9f6;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+  gap: 6px;
+}
+.rgMoney .rgmetrics strong {
+  font-size: 17px;
+  margin: 0;
+}
+.rgMoney :is(button, input, select) {
+  font: inherit;
+  border: 1px solid #cbdcde;
+  border-radius: 8px;
+  background: white;
+  color: #19434c;
+  padding: 9px 11px;
+  max-width: 100%;
+}
+.rgMoney button {
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 13px;
+}
+.rgMoney button:hover {
+  border-color: #138976;
+  background: #eaf9f5;
+}
+.rgMoney :is(.main, .bg-teal-700) {
+  background: var(--brand);
+  color: white;
+  border-color: var(--brand);
+}
+.rgMoney :is(.main, .bg-teal-700):hover {
+  background: #045e53;
+  color: white;
+}
+.rgMoney button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.rgMoney label {
+  font-size: 13px;
+  display: block;
+  color: #365760;
+  font-weight: 600;
+}
+.rgMoney label :is(input, select) {
+  width: 100%;
+  display: block;
+  font-weight: 400;
+  margin-top: 5px;
+  font-size: 14px;
+}
+.rgMoney .rgForm,
+.rgMoney fieldset {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rgMoney .rgForm {
+  margin-top: 15px;
+}
+.rgMoney .filtersB,
+.rgMoney .closeRow {
+  margin: 14px 0 5px;
+  gap: 6px;
+}
+.rgMoney .filtersB > * {
+  flex: 1 1 118px;
+  font-size: 13px;
+}
+.rgMoney .filtersB input[type="search"],
+.rgMoney .closeRow input {
+  flex: 2 1 190px;
+}
+.rgMoney .hint,
+.rgMoney .warn,
+.rgMoney .tip {
+  font-size: 13px;
+  margin: 12px 0;
+  line-height: 1.6;
+}
+.rgMoney .tip,
+.rgMoney .warn {
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: #eef6fa;
+  color: #305369;
+}
+.rgMoney .warn {
+  background: #fff3e1;
+  color: #98400f;
+}
+.rgMoney .ledgerGrid {
+  display: grid;
+  grid-template-columns: 1.28fr repeat(5, 1fr);
+  gap: 12px;
+  padding: 14px 12px;
+  align-items: center;
+  border-bottom: 1px solid #e4eeee;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rgMoney .ledgerGrid > :first-child {
+  text-align: left;
+}
+.rgMoney .ledgerGrid input {
+  width: 100%;
+  text-align: right;
+  padding: 8px;
+  background: #fcfefe;
+}
+.rgMoney .heading {
+  background: #ebf3f4;
+  font-size: 12px;
+  color: #45626a;
+  font-weight: 600;
+  border-radius: 9px 9px 0 0;
+  padding-block: 10px;
+}
+.rgMoney .tag {
+  display: inline-block;
+  font-weight: 650;
+  font-size: 11px;
+  vertical-align: middle;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.rgMoney .in {
+  color: #076b58;
+  background: #dcf7ee;
+}
+.rgMoney .out {
+  color: #aa3a35;
+  background: #ffeee9;
+}
+.rgMoney .wait {
+  color: #905400;
+  background: #fff0c9;
+}
+.rgMoney .red {
+  color: #b33732;
+}
+.rgMoney .green {
+  color: #077462;
+}
+.rgMoney article {
+  border-top: 1px solid var(--rule);
+  padding: 15px 0;
+  display: grid;
+  gap: 6px;
+}
+.rgMoney article p {
+  font-size: 13px;
+}
+.rgMoney img {
+  object-fit: contain;
+  max-height: 480px;
+  max-width: 100%;
+}
+.rgMoney .empty {
+  text-align: center;
+  padding: 34px 8px;
+  color: #597982;
+  border: 1px dashed #d3e3e6;
+  border-radius: 10px;
+}
+.rgMoney details {
+  margin-top: 12px;
+}
+.rgMoney summary {
+  cursor: pointer;
+  color: #007466;
+}
+.rgMoney details p {
+  margin-top: 8px;
+}
+@media (max-width: 950px) {
+  .rgMoney .columns {
+    grid-template-columns: 1fr;
+  }
+  .rgMoney .stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .rgMoney .stats section {
+    margin: 0;
+    height: 100%;
+  }
+  .rgMoney .heading {
+    display: none;
+  }
+  .rgMoney .ledgerGrid:not(.heading) {
+    grid-template-columns: 1fr 1fr;
+    text-align: left;
+    padding: 12px 0;
+    gap: 8px;
+  }
+  .rgMoney .ledgerGrid [data-title]:before {
+    content: attr(data-title);
+    display: block;
+    font-weight: 400;
+    color: #627a80;
+    font-size: 12px;
+  }
+  .rgMoney .ledgerGrid input {
+    text-align: left;
+  }
+  .rgMoney .ledgerGrid > :first-child {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .rgMoney :is(input, select),
+  .rgMoney label :is(input, select) {
+    font-size: 16px;
+  }
+  .rgMoney .stats strong {
+    font-size: 17px;
+  }
+  .rgMoney .stats section {
+    padding: 12px;
+  }
+  .rgMoney .card {
+    border-radius: 12px;
+  }
+}
+@media (max-width: 460px) {
+  .rgMoney .pair {
+    grid-template-columns: 1fr;
+  }
+  .rgMoney .stats small {
+    font-size: 11px;
+  }
+  .rgMoney .stats strong {
+    font-size: 16px;
+  }
+  .rgMoney .actions {
+    gap: 5px;
+  }
+  .rgMoney .actions input {
+    max-width: 175px;
+  }
+}
+@media (max-width: 900px) {
+  .tm.moneyPage > header {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }
+  .tm.moneyPage > header > * {
+    flex: none;
+  }
+  .tm.moneyPage > header strong {
+    font-size: 12px;
+  }
+  .tm.moneyPage > header strong svg {
+    display: none;
+  }
+  .tm.moneyPage .notice {
+    width: min(95vw, 430px);
+  }
+}
+.rgMoney .rgForm fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
