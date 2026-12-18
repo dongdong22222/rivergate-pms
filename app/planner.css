@@ -1,0 +1,430 @@
+.rg {
+  font:
+    13px Arial,
+    sans-serif;
+  color: #153e46;
+  background: #f3f8f8;
+}
+.rg.max {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  padding: 12px;
+  overflow: auto;
+}
+.rg .tools,
+.rg .tray {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.rg button,
+.rg input,
+.rg select,
+.rg .tray span {
+  background: white;
+  border: 1px solid #d6e4e7;
+  border-radius: 7px;
+  padding: 7px;
+  min-width: 0;
+}
+.rg button {
+  cursor: pointer;
+  font-weight: 550;
+}
+.rg button:hover {
+  border-color: #139780;
+}
+.rg button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rg button.primary {
+  background: #087b72;
+  color: white;
+}
+.rg .tray {
+  max-height: 102px;
+  overflow: auto;
+  background: #e3f1f0;
+  padding: 9px;
+  border-radius: 10px;
+}
+.rg .tray button {
+  cursor: grab;
+}
+.rg .board {
+  background: white;
+  overflow: auto;
+  max-height: 68vh;
+  min-height: 330px;
+  border: 1px solid #d6e4e7;
+  border-radius: 10px;
+  position: relative;
+  isolation: isolate;
+}
+.rg .board > div:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  width: max-content;
+}
+.rg .line {
+  display: grid;
+  width: max-content;
+  position: relative;
+  background: white;
+}
+.rg .line > * {
+  border-right: 1px solid #dfebeb;
+  border-bottom: 1px solid #dfebeb;
+  text-align: center;
+  line-height: 23px;
+  font-size: 12px;
+}
+.rg .line b {
+  position: sticky;
+  left: 0;
+  background: #f7fbfb;
+  z-index: 2;
+  overflow: hidden;
+  text-align: left;
+  padding-left: 10px;
+}
+.rg .dates,
+.rg .dates b {
+  background: #123f46;
+  color: white;
+}
+.rg .now {
+  box-shadow: inset 0 0 0 2px #0bb297;
+}
+.rg .unit {
+  height: 46px;
+}
+.rg .unit b {
+  line-height: 45px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rg .groupRow {
+  position: sticky;
+  left: 0;
+  width: 100%;
+  background: #e5f1f2;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+}
+.rg .bar {
+  position: absolute;
+  top: 2px;
+  white-space: nowrap;
+  text-align: left;
+  overflow: hidden;
+  padding: 3px 5px;
+  line-height: 17px;
+  height: 42px;
+  border: 0;
+  cursor: grab;
+}
+.rg .shade {
+  position: fixed;
+  inset: 0;
+  background: #102e3e77;
+  display: grid;
+  place-items: center;
+  z-index: 100;
+}
+.rg form {
+  background: white;
+  border-radius: 16px;
+  width: min(720px, 96vw);
+  padding: 18px;
+  max-height: 94vh;
+  overflow: auto;
+}
+.rg .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.rg label > *:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.rg section {
+  padding: 12px;
+  background: #edf7f6;
+  margin: 12px 0;
+  border-radius: 10px;
+}
+.rg footer {
+  position: sticky;
+  bottom: -18px;
+  padding: 12px 0;
+  background: white;
+  justify-content: flex-end;
+}
+.rg [role="alert"] {
+  color: #a32320;
+  padding: 9px;
+  background: #ffece8;
+}
+.rg .handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 9px;
+  height: 100%;
+  background: #164b5826;
+  cursor: ew-resize;
+}
+.rg .bar {
+  padding-right: 10px;
+}
+.rg .tray small {
+  display: block;
+}
+.rg,
+.rg * {
+  box-sizing: border-box;
+}
+.rg {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 140px);
+  min-height: 340px;
+  gap: 4px;
+}
+.rg.max {
+  padding: 4px;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.rg .board {
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 auto;
+}
+.rg .strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.rg .strip .tools,
+.rg .tray {
+  gap: 4px;
+  margin: 0;
+}
+.rg .strip :is(button, input),
+.rg .tray button {
+  padding: 4px 6px;
+  font:
+    600 12px/17px Arial,
+    sans-serif;
+  border-radius: 5px;
+}
+.rg .strip input[placeholder] {
+  width: 142px;
+  font-weight: 400;
+}
+.rg .tray {
+  padding: 3px;
+  max-height: 68px;
+}
+.rg.summary
+  .board
+  > div:first-child
+  > .line:nth-child(n + 2):nth-child(-n + 5) {
+  display: none;
+}
+.rg .board > div:first-child > .line > * {
+  line-height: 20px;
+}
+.rg .groupRow {
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.rg.dense .unit {
+  height: 29px;
+}
+.rg.dense .unit b {
+  line-height: 28px;
+}
+.rg.dense .bar {
+  height: 25px;
+  line-height: 21px;
+  padding: 1px 11px 1px 5px;
+}
+.rg.dense .bar br {
+  display: none;
+}
+.rg.dense .bar strong {
+  margin-right: 8px;
+}
+body:has(.rg.max) {
+  overflow: hidden;
+}
+@media (max-width: 850px) {
+  .rg .strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .rg .strip .tools {
+    flex-wrap: nowrap;
+    flex: none;
+  }
+  .rg .strip button {
+    white-space: nowrap;
+  }
+}
+.navtoggle {
+  border: 1px solid #cadfe0;
+  background: white;
+  color: #105653;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font: 600 13px Arial;
+  cursor: pointer;
+}
+.schedule-shell {
+  padding: 8px 10px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.schedule-shell > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+.schedule-shell > header h1 {
+  font: bold 19px Arial;
+  margin: 0;
+}
+.schedule-shell > header p {
+  display: none;
+}
+.schedule-shell > .rg:not(.max) {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+.rg .workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  position: relative;
+}
+.rg .board {
+  min-width: 0;
+}
+.rg .queue {
+  order: 2;
+  width: 252px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid #d4e5e6;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.rg .qhead,
+.rg .daybtn,
+.rg .qcard div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.rg .qhead {
+  padding: 8px 12px;
+  background: #12464b;
+  color: white;
+  font-size: 14px;
+}
+.rg .qhead button {
+  padding: 0 5px;
+  color: white;
+  background: transparent;
+  border: none;
+  font-size: 19px;
+}
+.rg .queue .tray {
+  display: block;
+  overflow: auto;
+  max-height: none;
+  background: #f4f9f9;
+  padding: 7px;
+  flex: 1;
+}
+.rg .queue .tray > span {
+  display: block;
+  margin-bottom: 4px;
+}
+.rg .queue .daybtn {
+  width: 100%;
+  padding: 9px;
+  background: #e0f2ef;
+  border: 0;
+  color: #15544f;
+  margin-bottom: 5px;
+}
+.rg .daybtn small {
+  margin-left: auto;
+  color: #10695f;
+}
+.rg .queue .qcard {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 9px 10px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  color: #536a78;
+  border-left: 3px solid #1da496;
+  box-shadow: 0 1px 2px #103f460b;
+  overflow-wrap: anywhere;
+}
+.rg .qcard strong {
+  font-size: 14px;
+  color: #123b45;
+}
+.rg .qcard small {
+  font-size: 12px;
+  white-space: nowrap;
+  color: #08756d;
+}
+.rg .qcard span {
+  font-weight: 600;
+  color: #145463;
+}
+.rg .qcard:hover {
+  box-shadow: 0 2px 8px #103f4622;
+}
+@media (max-width: 760px) {
+  .rg .queue {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 8;
+    max-width: 90%;
+    box-shadow: -6px 0 18px #19383824;
+  }
+  .schedule-shell > header > span {
+    display: none;
+  }
+}

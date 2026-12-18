@@ -1,0 +1,113 @@
+.tm {
+  background: #f3f8f8;
+  color: #143d45;
+  min-height: 100dvh;
+  padding: 10px;
+  font:
+    14px/1.5 Arial,
+    sans-serif;
+}
+.tm.login {
+  display: grid;
+  place-items: center;
+}
+.tm.login form {
+  width: min(410px, 95vw);
+}
+.tm > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #103f45;
+  color: white;
+  border-radius: 10px;
+  padding: 7px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.tm > header strong {
+  letter-spacing: 1px;
+  margin-right: 8px;
+}
+.tm > header span {
+  margin-left: auto;
+}
+.tm :is(header, .box, .notice) button,
+.tm .box :is(input:not([type="checkbox"]), select) {
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: white;
+  color: #14474b;
+  border: 1px solid #c7dedd;
+}
+.tm button {
+  cursor: pointer;
+}
+.tm button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.tm button.go {
+  background: #087f74;
+  color: white;
+  border-color: #087f74;
+}
+.tm .box {
+  background: white;
+  border: 1px solid #cfe6e3;
+  padding: 22px;
+  border-radius: 14px;
+  margin: 12px auto;
+  max-width: 1050px;
+  overflow-wrap: anywhere;
+}
+.tm .box :is(input:not([type="checkbox"]), select, .person) {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  text-align: left;
+}
+.tm .person b {
+  float: right;
+}
+.tm .box label,
+.tm .box p {
+  display: block;
+  padding: 6px 0;
+}
+.tm .box h2 {
+  font-size: 20px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+.tm .tmcols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  max-width: 1100px;
+  margin: auto;
+  gap: 16px;
+  align-items: start;
+}
+.tmcols .box {
+  width: 100%;
+}
+.tm .veil,
+.tm .notice {
+  position: fixed;
+  z-index: 9999;
+  background: #fff3cd;
+  padding: 10px;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  box-shadow: 0 5px 22px #16414430;
+}
+.tm .veil {
+  inset: 0;
+  transform: none;
+  background: #efffffad;
+  display: grid;
+  place-items: center;
+  z-index: 10000;
+}
