@@ -9,7 +9,7 @@ import {
   makeBill,
   type Bill,
 } from "../../team/rent";
-import type { Room } from "../../team/model";
+import type { Room, HostAllocation } from "../../team/model";
 import {
   vnDay,
   closeFor,
@@ -44,6 +44,7 @@ function flatten(b: Board) {
   for (const kind of [
     "rooms",
     "hosts",
+    "hostPays",
     "orders",
     "receipts",
     "payments",
@@ -60,6 +61,7 @@ function unpack(rows: Row[]): Board {
   const b: Board = {
     rooms: [],
     hosts: [],
+    hostPays: [],
     receipts: [],
     payments: [],
     closings: [],
@@ -200,6 +202,7 @@ export async function POST(req: Request) {
         );
       }
       if (!can("host") && !can("settle")) b.hosts = [];
+      if (!can("settle")) b.hostPays = [];
       for (const o of b.orders)
         for (const s of o.stays) {
           if (!can("settle")) s.sent = 0;
@@ -306,7 +309,12 @@ export async function POST(req: Request) {
         .limit(1)
         .single();
       guard(s && s.revision === p.snapshot, stale);
-      changes = flatten({ ...s.payload, payments: [], closings: [] });
+      changes = flatten({
+        ...s.payload,
+        hostPays: [],
+        payments: [],
+        closings: [],
+      });
       valid(unpack(changes as Row[]));
     } else {
       guard(rev);
@@ -437,7 +445,12 @@ export async function POST(req: Request) {
                   (r) => r.id === s.room && r.active && !r.maintenance,
                 ),
               );
-            if (!can("settle")) {
+            if (can("settle"))
+              guard(
+                s.sent === (t?.sent ?? 0),
+                "Ghi thanh toán tại mục Host để lưu lịch sử.",
+              );
+            else {
               guard(!s.sent);
               s.sent = t?.sent || 0;
             }
@@ -455,6 +468,142 @@ export async function POST(req: Request) {
           if (prev) b.orders[b.orders.indexOf(prev)] = o;
           else b.orders.push(o);
         }
+      } else if (p.op === "payHost" || p.op === "voidHost") {
+        guard(can("settle"));
+        guard(
+          p.postDay === today,
+          "Đã sang ngày mới. Tải lại trước khi ghi trả Host.",
+        );
+        ensureOpen(today);
+        const stays = new Map(
+          b.orders
+            .filter(active)
+            .flatMap((o) => o.stays.map((s) => [s.id, { o, s }] as const)),
+        );
+        const units = new Map(
+          b.rooms.filter((r) => r.kind === "external").map((r) => [r.id, r]),
+        );
+        if (p.op === "voidHost") {
+          guard(
+            admin &&
+              typeof p.reason === "string" &&
+              p.reason.trim() &&
+              p.reason.length <= 300,
+            "Admin cần nhập lý do hủy phiếu.",
+          );
+          const payment = b.hostPays.find((x) => x.id === p.id);
+          guard(payment && !payment.voided, "Phiếu không tồn tại hoặc đã hủy.");
+          ensureOpen(payment.day);
+          for (const part of payment.parts) {
+            const row = stays.get(part.stayId);
+            guard(
+              row &&
+                row.o.id === part.orderId &&
+                units.get(row.s.room)?.hostId === payment.hostId &&
+                row.s.sent >= part.amount,
+              "Dữ liệu đã thay đổi, kiểm tra lại phiếu.",
+            );
+            row.s.sent -= part.amount;
+          }
+          payment.voided = {
+            by: me.display_name,
+            userId: user.id,
+            stamp,
+            reason: p.reason.trim(),
+          };
+        } else {
+          guard(
+            typeof p.id === "string" &&
+              /^[a-zA-Z0-9_-]{1,80}$/.test(p.id) &&
+              !b.hostPays.some((x) => x.id === p.id),
+            "Mã phiếu không hợp lệ hoặc đã ghi.",
+          );
+          const host = b.hosts.find((h) => h.id === p.hostId);
+          guard(
+            host &&
+              ["Chuyển khoản", "Tiền mặt"].includes(p.method) &&
+              typeof p.note === "string" &&
+              p.note.length <= 300,
+          );
+          guard(
+            Array.isArray(p.parts) &&
+              p.parts.length > 0 &&
+              p.parts.length <= stays.size,
+          );
+          let amount = 0;
+          const parts: HostAllocation[] = [];
+          const seen = new Set<string>();
+          for (const item of p.parts) {
+            guard(
+              item && typeof item.stayId === "string" && !seen.has(item.stayId),
+              "Một chặng chỉ được chọn một lần.",
+            );
+            seen.add(item.stayId);
+            const row = stays.get(item.stayId);
+            guard(
+              row && row.o.id === item.orderId,
+              "Không tìm thấy booking đang hoạt động.",
+            );
+            const { s, o } = row,
+              unit = units.get(s.room);
+            guard(
+              unit && unit.hostId === host.id,
+              "Chỉ gộp các chặng của cùng một Host.",
+            );
+            guard(
+              money(item.amount) &&
+                item.amount > 0 &&
+                item.amount <= s.cost - s.sent,
+              "Kiểm tra số còn nợ từng chặng.",
+            );
+            amount += item.amount;
+            s.sent += item.amount;
+            parts.push({
+              stayId: s.id,
+              orderId: o.id,
+              code: unit.code,
+              start: s.start,
+              end: s.end,
+              amount: item.amount,
+            });
+          }
+          guard(
+            money(amount) && amount === p.amount && amount <= 999999999999,
+            "Tổng tiền chưa khớp.",
+          );
+          b.hostPays.push({
+            id: p.id,
+            hostId: host.id,
+            hostName: host.name,
+            day: today,
+            stamp,
+            rev: rev + 1,
+            by: me.display_name,
+            userId: user.id,
+            amount,
+            parts,
+            method: p.method,
+            note: p.note.trim(),
+          });
+        }
+      } else if (p.op === "editHost") {
+        guard(can("host"));
+        const host = b.hosts.find((h) => h.id === p.hostId);
+        guard(
+          host &&
+            typeof p.name === "string" &&
+            p.name.trim() &&
+            p.name.length <= 100 &&
+            typeof p.phone === "string" &&
+            p.phone.length <= 32 &&
+            typeof p.note === "string" &&
+            p.note.length <= 300,
+        );
+        Object.assign(host, {
+          name: p.name.trim(),
+          phone: p.phone.trim(),
+          note: p.note.trim(),
+        });
       } else if (p.op === "host") {
         guard(
           can("host") &&
@@ -472,11 +621,19 @@ export async function POST(req: Request) {
             ),
           "Mã căn trùng hoặc sai định dạng.",
         );
-        const h = b.hosts.find((h) => h.id === p.hostId) ?? {
+        guard(
+          typeof p.name === "string" &&
+            p.name.length <= 100 &&
+            String(p.phone || "").length <= 32 &&
+            String(p.note || "").length <= 300,
+        );
+        const existing = b.hosts.find((h) => h.id === p.hostId);
+        guard(!p.hostId || existing, "Host không tồn tại.");
+        const h = existing ?? {
           id: crypto.randomUUID(),
           name: p.name.trim(),
-          phone: String(p.phone || ""),
-          note: "",
+          phone: String(p.phone || "").trim(),
+          note: String(p.note || "").trim(),
         };
         if (!b.hosts.includes(h)) b.hosts.push(h);
         b.rooms.push({
@@ -847,11 +1004,11 @@ export async function POST(req: Request) {
         throw new Denied("Tải lại trang để dùng Chi phí V1.6C.");
       } else throw new Denied("Thao tác không hợp lệ.");
       valid(b);
+      const original = new Map(
+        base.map((row) => [row.kind + ":" + row.k, row.body]),
+      );
       changes = flatten(b).filter(
-        (x) =>
-          !base.some(
-            (y) => y.k === x.k && y.kind === x.kind && equal(y.body, x.body),
-          ),
+        (x) => !equal(original.get(x.kind + ":" + x.k), x.body),
       );
       guard((changes as Row[]).length, "Không có thay đổi.");
     }

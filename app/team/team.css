@@ -141,7 +141,7 @@
   gap: 7px;
   white-space: nowrap;
 }
-.tm.calendar > header {
+.tm.pmsShell > header {
   margin: 0 -9px;
   background: #0c343d;
   border-radius: 0;
@@ -153,7 +153,7 @@
   white-space: nowrap;
   scrollbar-width: thin;
 }
-.tm.calendar > header button {
+.tm.pmsShell > header button {
   background: transparent;
   color: #d9eeef;
   font-weight: 550;
@@ -164,29 +164,29 @@
   gap: 5px;
   font-size: 13px;
 }
-.tm.calendar > header button:hover {
+.tm.pmsShell > header button:hover {
   background: #20545b;
 }
-.tm.calendar > header button.go {
+.tm.pmsShell > header button.go {
   background: #b7f4e4;
   color: #093d3d;
 }
-.tm.calendar > header span {
+.tm.pmsShell > header span {
   font-size: 12px;
   color: #cbdee0;
   padding-inline: 12px;
 }
-.tm.calendar > header button:nth-last-child(2) {
+.tm.pmsShell > header button:nth-last-child(2) {
   border: 1px solid #497077;
   padding-block: 5px;
 }
-.tm.calendar.collapsed > header {
+.tm.pmsShell.collapsed > header {
   display: contents;
 }
-.tm.calendar.collapsed > header > :not(.toggle) {
+.tm.pmsShell.collapsed > header > :not(.toggle) {
   display: none;
 }
-.tm.calendar.collapsed > header .toggle {
+.tm.pmsShell.collapsed > header .toggle {
   position: fixed;
   left: 8px;
   top: 6px;
@@ -377,14 +377,14 @@
     padding: 0 4px 4px;
     gap: 4px;
   }
-  .tm.calendar > header {
+  .tm.pmsShell > header {
     margin: 0 -4px;
   }
-  .tm.calendar > header strong {
+  .tm.pmsShell > header strong {
     font-size: 11px;
     margin-right: 0;
   }
-  .tm.calendar > header strong svg {
+  .tm.pmsShell > header strong svg {
     display: none;
   }
   .tm.calendar .strip {

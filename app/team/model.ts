@@ -12,6 +12,7 @@ export type Host = { id: string; name: string; phone: string; note: string };
 export type Board = {
   rooms: Room[];
   hosts: Host[];
+  hostPays: HostPay[];
   orders: Order[];
   receipts: Income[];
   payments: Payment[];
@@ -59,4 +60,28 @@ export type State = {
   snapshot: number;
   today: string;
   closed: boolean;
+};
+
+export type HostAllocation = {
+  stayId: string;
+  orderId: string;
+  code: string;
+  start: string;
+  end: string;
+  amount: number;
+};
+export type HostPay = {
+  id: string;
+  hostId: string;
+  hostName: string;
+  rev: number;
+  stamp: string;
+  day: string;
+  by: string;
+  userId: string;
+  method: string;
+  note: string;
+  amount: number;
+  parts: HostAllocation[];
+  voided?: { by: string; userId: string; stamp: string; reason: string };
 };

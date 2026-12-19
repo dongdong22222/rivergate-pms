@@ -78,6 +78,7 @@ export default function Planner({
   pending,
   today,
   collect,
+  openHost,
   rooms,
   hosts,
   orders,
@@ -88,6 +89,7 @@ export default function Planner({
   pending: Map<string, number>;
   today: string;
   collect: (id: string) => void;
+  openHost: () => void;
   rooms: Unit[];
   hosts: { id: string; name: string }[];
   orders: Order[];
@@ -868,6 +870,11 @@ export default function Planner({
               </button>
             </div>
             <div className="tray" ref={tray}>
+              {tab === "Nợ Host" && can("settle") && (
+                <button className="hostShortcut" onClick={openHost}>
+                  Đối chiếu và trả Host →
+                </button>
+              )}
               {tab === "Tìm căn trống" ? (
                 <>
                   <label>
@@ -1470,7 +1477,9 @@ export default function Planner({
                                 required
                                 type="number"
                                 min={k === "cost" ? 1 : 0}
-                                readOnly={k === "cost" && !can("host")}
+                                readOnly={
+                                  k === "sent" || !!s.sent || !can("host")
+                                }
                                 value={s[k]}
                                 onChange={(e) =>
                                   change(s, { [k]: Number(e.target.value) })
@@ -1481,8 +1490,8 @@ export default function Planner({
                     </div>
                     {ext && can("settle") && (
                       <p>
-                        Nợ {host(room(s.room))} · {cash(s.cost - s.sent)}. Kiểm
-                        tra lại giá thuê khi đổi ngày.
+                        Nợ {host(room(s.room))} · {cash(s.cost - s.sent)}. Vào
+                        mục Host để ghi thanh toán.
                       </p>
                     )}
                     <button

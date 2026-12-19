@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
-import { kinds } from "../schedule";
+import HostDesk from "./HostDesk";
 import Planner from "./TeamPlanner";
 import Finance from "./Finance";
 import { waiting } from "./ledger";
@@ -11,6 +11,7 @@ import Dashboard from "./Dashboard";
 import { mayReport } from "./insights";
 import { labels, roles, defaults, type State, type Member } from "./model";
 import "./team.css";
+import "./host.css";
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
 async function request(p: Record<string, unknown>) {
   const token = (await db().auth.getSession()).data.session?.access_token;
@@ -38,12 +39,13 @@ function Members({ list, send }: { list: Member[]; send: Send }) {
   });
   const [link, L] = useState(false);
   return (
-    <div className="tmcols">
+    <div className="tmcols staffDesk">
       <section className="box">
         <h2>Nhân sự · {list.length}</h2>
         {list.map((x) => (
           <button
             className="person"
+            aria-pressed={x.user_id === m.user_id}
             key={x.user_id}
             disabled={x.role === "admin"}
             onClick={() => set(x)}
@@ -184,66 +186,6 @@ function Members({ list, send }: { list: Member[]; send: Send }) {
     </div>
   );
 }
-function Hosts({ b, send }: { b: State["board"]; send: Send }) {
-  const [id, I] = useState("");
-  return (
-    <div className="tmcols">
-      <form
-        className="box"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          send({
-            op: "host",
-            hostId: id,
-            name: b.hosts.find((h) => h.id === id)?.name || f.get("name"),
-            phone: f.get("phone"),
-            code: f.get("code"),
-            type: f.get("type"),
-          });
-        }}
-      >
-        <h2>Thêm căn thuê ngoài</h2>
-        <select value={id} onChange={(e) => I(e.target.value)}>
-          <option value="">＋ Host mới</option>
-          {b.hosts.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.name} · {h.phone}
-            </option>
-          ))}
-        </select>
-        {!id && (
-          <>
-            <input required name="name" placeholder="Tên Host" />
-            <input name="phone" placeholder="Điện thoại" />
-          </>
-        )}
-        <input required name="code" placeholder="Mã căn, ví dụ B18.05" />
-        <select name="type">
-          {kinds.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <button className="go">Thêm căn</button>
-        <p>
-          Trong Xếp lịch, mở đơn và chọn căn này để nhập tổng giá thuê cho từng
-          chặng.
-        </p>
-      </form>
-      <section className="box">
-        <h2>Danh sách căn Host</h2>
-        {b.rooms
-          .filter((r) => r.kind === "external")
-          .map((r) => (
-            <p key={r.id}>
-              {r.code} · {r.type} ·{" "}
-              {b.hosts.find((h) => h.id === r.hostId)?.name}
-            </p>
-          ))}
-      </section>
-    </div>
-  );
-}
 export default function Team() {
   const [compact, collapse] = useState(false);
   const [state, S] = useState<State | null>(null),
@@ -254,6 +196,24 @@ export default function Team() {
     [order, O] = useState(""),
     [epoch, E] = useState(0);
   const lock = useRef(false);
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
+  useEffect(() => {
+    const root = menu.current;
+    const selected = root?.querySelector<HTMLButtonElement>(
+      '[aria-current="page"]',
+    );
+    if (root && selected && !compact) {
+      const pos =
+        selected.getBoundingClientRect().left -
+        root.getBoundingClientRect().left;
+      if (pos < 48 || pos + selected.offsetWidth > root.clientWidth)
+        root.scrollLeft +=
+          pos - root.clientWidth / 2 + selected.offsetWidth / 2;
+    }
+  }, [tab, compact, state?.me.user_id]);
   const awaiting = useMemo(() => {
     const sums = new Map<string, number>();
     for (const receipt of state?.board.receipts || [])
@@ -293,9 +253,9 @@ export default function Team() {
       }
       if (!p || p.op === "member") E((x) => x + 1);
       const next: State = await request({ op: "read" });
-      if (!next.board.payments || !next.board.closings)
+      if (!next.board.payments || !next.board.closings || !next.board.hostPays)
         throw Error(
-          "Hãy cập nhật cả app/api/team/route.ts lên V1.6B rồi tải lại.",
+          "Hãy cập nhật cả app/api/team/route.ts lên V1.7C rồi tải lại.",
         );
       if (saved && next.rev !== committed) E((x) => x + 1);
       S(next);
@@ -394,7 +354,7 @@ export default function Team() {
         (k !== "expenses" || me.role === "accountant"));
   const tabs = [
     "Lịch",
-    can("host") && "Host",
+    (can("host") || can("settle")) && "Host",
     can("collect") && "Thu tiền",
     can("collect") && "Phiếu chi",
     can("approve") && "Duyệt",
@@ -408,23 +368,13 @@ export default function Team() {
   return (
     <main
       className={
-        rev && tab === "Lịch"
-          ? "tm calendar" + (compact ? " collapsed" : "")
-          : [
-                "Thu tiền",
-                "Phiếu chi",
-                "Duyệt",
-                "Sổ quỹ",
-                "Báo cáo",
-                "Căn hộ",
-                "Chi phí",
-              ].includes(tab)
-            ? "tm moneyPage"
-            : "tm"
+        "tm pmsShell " +
+        (rev && tab === "Lịch" ? "calendar" : "moneyPage") +
+        (compact ? " collapsed" : "")
       }
     >
-      <header>
-        {rev > 0 && tab === "Lịch" && (
+      <header ref={menu} aria-label="Chức năng RiverGate">
+        {rev > 0 && (
           <button
             className="toggle"
             title={compact ? "Mở menu" : "Thu menu"}
@@ -456,6 +406,7 @@ export default function Team() {
               t && (
                 <button
                   key={t}
+                  aria-current={tab === t ? "page" : undefined}
                   className={tab === t ? "go" : ""}
                   onClick={() => {
                     collapse(false);
@@ -529,6 +480,10 @@ export default function Team() {
               rooms={b.rooms}
               orders={b.orders}
               hosts={b.hosts}
+              openHost={() => {
+                collapse(false);
+                T("Host");
+              }}
               pending={awaiting}
               today={state.today}
               collect={(id) => {
@@ -555,8 +510,13 @@ export default function Team() {
               }}
             />
           )}
-          {tab === "Host" && can("host") && (
-            <Hosts key={rev} b={b} send={send} />
+          {tab === "Host" && (can("host") || can("settle")) && (
+            <HostDesk
+              state={state}
+              send={send}
+              manage={can("host")}
+              settle={can("settle")}
+            />
           )}
           {tab === "Nhân sự" && admin && (
             <Members list={state.members} send={send} />
@@ -584,25 +544,43 @@ export default function Team() {
             />
           )}
           {tab === "Nhật ký" && can("audit") && (
-            <section className="box">
-              <h2>80 thao tác gần nhất</h2>
+            <section className="box auditDesk">
+              <h2>
+                Nhật ký hoạt động <small>80 thao tác gần nhất</small>
+              </h2>
               {state.logs.map((l) => (
                 <p key={l.rev}>
-                  #{l.rev} · {new Date(l.at).toLocaleString("vi-VN")} ·{" "}
-                  {state.members.find((m) => m.user_id === l.actor)
-                    ?.display_name || l.actor}{" "}
-                  ·{" "}
-                  {{
-                    lease: "Cập nhật căn hộ",
-                    monthly: "Tạo kỳ chi phí",
-                    bill: "Ghi chi phí theo căn",
-                    collect: "Gửi phiếu thu",
-                    spend: "Gửi phiếu chi",
-                    review: "Xử lý phiếu thu",
-                    reviewSpend: "Xử lý phiếu chi",
-                    close: "Chốt ngày",
-                    reopen: "Mở lại ngày",
-                  }[l.action] || l.action}
+                  <b>#{l.rev}</b>
+                  <time>
+                    {new Date(l.at).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
+                  </time>
+                  <span>
+                    {state.members.find((m) => m.user_id === l.actor)
+                      ?.display_name || l.actor}
+                  </span>
+                  <strong>
+                    {{
+                      host: "Thêm căn Host",
+                      editHost: "Chỉnh thông tin Host",
+                      payHost: "Ghi trả Host",
+                      voidHost: "Hủy phiếu trả Host",
+                      orders: "Cập nhật booking",
+                      init: "Khởi tạo dữ liệu",
+                      member: "Cập nhật tài khoản",
+                      account: "Thêm tài khoản thu",
+                      lease: "Cập nhật căn hộ",
+                      monthly: "Tạo kỳ chi phí",
+                      bill: "Ghi chi phí theo căn",
+                      collect: "Gửi phiếu thu",
+                      spend: "Gửi phiếu chi",
+                      review: "Xử lý phiếu thu",
+                      reviewSpend: "Xử lý phiếu chi",
+                      close: "Chốt ngày",
+                      reopen: "Mở lại ngày",
+                    }[l.action] || l.action}
+                  </strong>
                 </p>
               ))}
             </section>
