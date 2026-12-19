@@ -18,6 +18,11 @@ import { mayReport } from "./insights";
 import { labels, roles, defaults, type State, type Member } from "./model";
 import "./team.css";
 import "./host.css";
+import { Register } from "./stay/Register";
+import type { Order } from "../schedule";
+import { registration, detail, account } from "./stay/record";
+import { Dock } from "./mobile/Dock";
+import "./mobile/phone.css";
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
 async function request(p: Record<string, unknown>) {
   const token = (await db().auth.getSession()).data.session?.access_token;
@@ -274,6 +279,34 @@ export default function Team() {
       S(next);
       X(false);
 
+      if (
+        saved &&
+        p?.op === "orders" &&
+        (next.me.role === "admin" || next.me.permissions.includes("status"))
+      ) {
+        const edited = new Set((p.orders as Order[]).map((o) => o.id));
+        const changed = next.board.orders.find((o) => {
+          if (!edited.has(o.id) || o.status !== "Đã check-in") return false;
+          const before = state?.board.orders.find((old) => old.id === o.id);
+          const r = registration(o, next.today);
+          return (
+            r.needs &&
+            (before?.status !== "Đã check-in" ||
+              (r.last?.rev === committed && r.triggered))
+          );
+        });
+        if (changed) {
+          const r = registration(changed, next.today),
+            units = new Map(next.board.rooms.map((u) => [u.id, u]));
+          M(
+            "Đã lưu · " +
+              r.title +
+              " · " +
+              (r.triggered ? detail(r, units) : account(r, units)),
+          );
+          return true;
+        }
+      }
       if (saved)
         M(
           (p?.op === "spend" || p?.op === "collect"
@@ -378,6 +411,14 @@ export default function Team() {
   useEffect(() => {
     if (tab === "Lịch" && target) direct(null);
   }, [tab, target]);
+  const needCount = useMemo(() => {
+    const v = fresh || state;
+    if (!v || !(v.me.role === "admin" || v.me.permissions.includes("status")))
+      return 0;
+    return v.board.orders.filter(
+      (o) => o.status === "Đã check-in" && registration(o, v.today).needs,
+    ).length;
+  }, [state, fresh]);
   if (!state)
     return (
       <Login
@@ -430,9 +471,31 @@ export default function Team() {
     T(n.tab);
     return true;
   };
+  const recordStay = (o: Order, done: boolean) =>
+    send({ op: "registration", id: o.id, done });
+  const chooseTab = (t: string) => {
+    collapse(false);
+    goTo(null);
+    O("");
+    if (t === "Tổng quan") {
+      chooseDay("");
+      pick("in");
+    }
+    if (t === "Lưu trú") {
+      if (fresh && !lock.current) {
+        S(fresh);
+        observe(null);
+        X(false);
+        M("");
+      }
+      jumpKey((x) => x + 1);
+    }
+    T(t);
+  };
   const tabs = [
     "Lịch",
     "Tổng quan",
+    can("status") && "Lưu trú",
     (can("host") || can("settle")) && "Host",
     can("collect") && "Thu tiền",
     can("collect") && "Phiếu chi",
@@ -443,7 +506,7 @@ export default function Team() {
     can("expenses") && "Chi phí",
     admin && "Nhân sự",
     can("audit") && "Nhật ký",
-  ];
+  ].filter((t): t is string => !!t);
   return (
     <main
       className={
@@ -477,6 +540,7 @@ export default function Team() {
           <i aria-hidden="true" />
           <small>RiverGate</small>
         </strong>
+        <div className="rmPageLabel">{tab}</div>
         {rev > 0 && (
           <Center key={me.user_id} state={fresh || state} open={openNotice} />
         )}
@@ -488,18 +552,12 @@ export default function Team() {
                   key={t}
                   aria-current={tab === t ? "page" : undefined}
                   className={tab === t ? "go" : ""}
-                  onClick={() => {
-                    collapse(false);
-                    goTo(null);
-                    O("");
-                    if (t === "Tổng quan") {
-                      chooseDay("");
-                      pick("in");
-                    }
-                    T(t);
-                  }}
+                  onClick={() => chooseTab(t)}
                 >
                   {t}
+                  {t === "Lưu trú" && needCount > 0 ? (
+                    <b className="rdCount">{needCount}</b>
+                  ) : null}
                   {t === "Duyệt"
                     ? " · " +
                       [...b.receipts, ...b.payments].filter(waiting).length
@@ -511,6 +569,7 @@ export default function Team() {
           {me.display_name} · {roles[me.role]}
         </span>
         <button
+          className="rmSync"
           onClick={() => {
             if (confirm("Tải lại và bỏ các thay đổi chưa lưu?"))
               location.reload();
@@ -520,9 +579,24 @@ export default function Team() {
         </button>
         <button onClick={logout}>Đăng xuất</button>
       </header>
+      {rev > 0 && (
+        <Dock
+          tabs={tabs}
+          active={tab}
+          choose={chooseTab}
+          logout={logout}
+          name={me.display_name}
+          count={needCount}
+          pending={[...b.receipts, ...b.payments].filter(waiting).length}
+        />
+      )}
       {busy && <div className="veil">Đang xử lý…</div>}
       {(msg || stale) && (
-        <div className="notice" role="alert">
+        <div
+          className="notice"
+          data-tip={!stale && msg.startsWith("Đã lưu ·")}
+          role={!stale && msg.startsWith("Đã lưu ·") ? "status" : "alert"}
+        >
           {msg}{" "}
           {stale && "Có bản mới. Ghi lại phần đang sửa trước khi tải lại."}{" "}
           <button onClick={() => (stale ? location.reload() : M(""))}>
@@ -564,6 +638,22 @@ export default function Team() {
           preview={(qr) => request({ op: "previewQR", rev, ...qr })}
         >
           <div className="stage">
+            {tab === "Lưu trú" && can("status") && (
+              <Register
+                key={visit}
+                orders={b.orders}
+                rooms={b.rooms}
+                today={state.today}
+                focus={jump?.tab === "Lưu trú" ? jump.order : undefined}
+                save={recordStay}
+                open={(o) => {
+                  collapse(false);
+                  direct({ day: state.today, order: o.id });
+                  jumpKey((x) => x + 1);
+                  T("Lịch");
+                }}
+              />
+            )}
             {tab === "Tổng quan" && snapshot && (
               <Operations
                 key={snapshot.day}
@@ -592,6 +682,7 @@ export default function Team() {
             )}
             {tab === "Lịch" && snapshot && (
               <Planner
+                recordStay={recordStay}
                 key={visit}
                 snapshot={snapshot}
                 overview={(k) => {
@@ -691,6 +782,7 @@ export default function Team() {
                         payHost: "Ghi trả Host",
                         voidHost: "Hủy phiếu trả Host",
                         orders: "Cập nhật booking",
+                        registration: "Đánh dấu ĐKLT",
                         init: "Khởi tạo dữ liệu",
                         member: "Cập nhật tài khoản",
                         account: "Thêm tài khoản thu",

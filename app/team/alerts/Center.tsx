@@ -8,6 +8,7 @@ import "./center.css";
 const filters = [
   "Tất cả",
   "Khẩn cấp",
+  "Lưu trú",
   "Vận hành",
   "Tài chính",
   "Căn hộ",
@@ -171,7 +172,9 @@ export default function Center({
       prev &&
       sound &&
       audio.current &&
-      items.some((x) => !prev.has(x.id) && !seen.has(x.id))
+      items.some(
+        (x) => x.group !== "Lưu trú" && !prev.has(x.id) && !seen.has(x.id),
+      )
     )
       play(audio.current);
     if ([...seen].some((id) => !active.has(id))) {

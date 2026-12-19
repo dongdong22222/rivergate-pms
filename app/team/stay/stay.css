@@ -1,0 +1,323 @@
+.tm .stPage {
+  max-width: 1100px;
+  margin: 0 auto;
+  color: #133942;
+  padding: 24px 14px 36px;
+  font:
+    14px/1.5 "Segoe UI",
+    Arial,
+    sans-serif;
+}
+.stPage *,
+.stMark * {
+  box-sizing: border-box;
+}
+.tm .stPage :is(h1, h2, p),
+.tm .stMark p {
+  margin: 0;
+}
+.stPage h1 {
+  font:
+    700 clamp(24px, 3vw, 32px)/1.45 RemManrope,
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.8px;
+}
+.stPage p,
+.tm .stMark p {
+  color: #4a6570;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.stTop,
+.stFlex,
+.stFind,
+.stChips,
+.stInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.stTop > div > p,
+.stInfo span {
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: #14786e;
+  font-weight: 700;
+}
+.stPage button,
+.stFind input {
+  border-radius: 10px;
+  border: 1px solid #cbdedc;
+  color: #13515a;
+  background: white;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 13px;
+  white-space: nowrap;
+}
+.stFind input {
+  min-width: 0;
+  flex: 1;
+  width: min(300px, 45vw);
+  font-weight: 400;
+  font-size: 16px;
+}
+.stChips {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 17px 0 12px;
+}
+.stChips button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+}
+.stChips button[aria-pressed="true"] {
+  color: white;
+  background: #0b6d66;
+  border-color: #0b6d66;
+}
+.stChips b {
+  background: #e8f3f1;
+  color: #164b4d;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+.stChips button[aria-pressed="true"] b {
+  background: #c4f3e7;
+}
+.tm .stPage .stGuide {
+  margin-bottom: 16px;
+}
+.stItem {
+  display: grid;
+  grid-template-columns: minmax(220px, 35%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  border: 1px solid #dbe7e6;
+  border-radius: 16px;
+  background: white;
+  padding: 14px 14px 14px 21px;
+  margin-bottom: 10px;
+  box-shadow: 0 3px 9px #002a3414;
+}
+.stInfo {
+  align-items: flex-start;
+  flex-direction: column;
+  min-width: 0;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.stInfo h2 {
+  font-size: 18px;
+  letter-spacing: -0.25px;
+}
+.stInfo button,
+.stEmpty button {
+  background: none;
+  border: 0;
+  color: #067569;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.stPage button:hover:not([aria-pressed="true"]) {
+  background: #e1f5ee;
+}
+.stPage button:focus-visible,
+.stMark button:focus-visible {
+  outline: 2px solid teal;
+  outline-offset: 2px;
+}
+.tm .stMark {
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: #fff7e8;
+  --ink: #87500c;
+  text-align: left;
+  font:
+    14px/1.45 "Segoe UI",
+    Arial,
+    sans-serif;
+}
+.tm .stMark[data-state="ok"] {
+  background: #e9f8f3;
+  --ink: #076559;
+}
+.tm .stMark[data-state="future"] {
+  background: #eff5fa;
+  --ink: #274967;
+}
+.tm .stMark[data-state="change"] {
+  background: #fff0ef;
+  --ink: #a33535;
+}
+.stText {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.stText b {
+  display: block;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.tm .stMark .stCheck {
+  border: 1px solid #c3dcd5;
+  border-radius: 10px;
+  color: #0b5b53;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 7px;
+  padding: 11px 13px;
+  background: white;
+}
+.stCheck i {
+  display: grid;
+  place-items: center;
+  font: 700 14px/1 Arial;
+  border-radius: 5px;
+  height: 18px;
+  width: 18px;
+  border: 1.5px solid #458c83;
+}
+.stCheck[aria-checked="true"] i {
+  background: #087669;
+  color: white;
+}
+.stHistory {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #435e65;
+  white-space: normal;
+}
+.stHistory summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.stHistory > div {
+  padding-top: 6px;
+  overflow-wrap: anywhere;
+}
+.stEmpty {
+  text-align: center;
+  background: white;
+  padding: 50px 20px;
+  border-radius: 16px;
+  display: grid;
+  gap: 8px;
+}
+.stMore {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .tm .stPage {
+    padding: 14px 7px 20px;
+  }
+  .stTop,
+  .stFlex {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .stFind input {
+    width: auto;
+  }
+  .stChips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 12px 0 8px;
+  }
+  .stItem {
+    display: block;
+    padding: 13px;
+  }
+  .stInfo {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 9px;
+  }
+  .stInfo > div {
+    flex: 1;
+    min-width: 140px;
+  }
+  .stInfo button {
+    min-height: 40px;
+  }
+  .tm .stMark {
+    padding: 11px;
+  }
+  .tm .stMark .stCheck {
+    min-height: 44px;
+  }
+}
+.tm.calendar .rg.cal17 .shade .stMark {
+  margin: 6px 0;
+  padding: 8px 12px;
+}
+.tm.calendar .rg.cal17 .shade .stMark .stFlex {
+  gap: 6px 12px;
+  flex-flow: row wrap;
+  align-items: center;
+}
+.tm.calendar .rg.cal17 .shade .stMark .stText {
+  flex: 1;
+  min-width: 130px;
+}
+.tm.calendar .rg.cal17 .shade .stMark .stText b {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+.tm.calendar .rg.cal17 .shade .stMark .stText p {
+  font-size: 12px;
+}
+.tm.calendar .rg.cal17 .shade .stMark .stCheck {
+  padding: 7px 9px;
+}
+.tm.calendar .rg.cal17 .shade .stMark .stHistory {
+  margin-top: 3px;
+}
+.tm.calendar .rg.cal17 .shade .stPaper {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 8px 0 14px;
+}
+.tm.calendar .rg.cal17 .shade .stPaper button,
+.tm.calendar .rg.cal17 .shade .stPaper label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 13px;
+  cursor: pointer;
+  color: #096d63;
+  white-space: nowrap;
+}
+.tm.calendar .rg.cal17 .shade .stPaper button {
+  padding: 6px 8px;
+  border: 1px solid #bdded9;
+  background: #f5fcfa;
+  font-weight: 600;
+}
+.tm.calendar .rg.cal17 .shade .stPaper label input {
+  width: 16px;
+  height: 16px;
+  accent-color: #00786a;
+  margin: 0;
+}
+.stPaper small {
+  color: #80512a;
+}

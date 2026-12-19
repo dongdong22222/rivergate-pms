@@ -20,6 +20,11 @@ import {
   type Payment,
   type Closing,
 } from "../../team/ledger";
+import {
+  registration,
+  updateRecord,
+  writeRecord,
+} from "../../team/stay/record";
 import { unpack } from "../../team/alerts/unpack";
 import { createClient } from "@supabase/supabase-js";
 import { isDeepStrictEqual as equal } from "node:util";
@@ -267,6 +272,8 @@ export async function POST(req: Request) {
       }
       if (!can("host") && !can("settle")) b.hosts = [];
       if (!can("settle")) b.hostPays = [];
+      if (!can("status"))
+        for (const o of b.orders) Reflect.deleteProperty(o, "registration");
       for (const o of b.orders)
         for (const s of o.stays) {
           if (!can("settle")) s.sent = 0;
@@ -383,7 +390,33 @@ export async function POST(req: Request) {
       valid(unpack(changes as Row[]));
     } else {
       guard(rev);
-      if (p.op === "orders") {
+      const actor = {
+        by: me.display_name,
+        user: user.id,
+        stamp,
+        day: today,
+        rev: rev + 1,
+      };
+      if (p.op === "registration") {
+        guard(can("status"), "Cần quyền Check-in/out để cập nhật lưu trú.");
+        guard(
+          p.postDay === today,
+          "Đã sang ngày mới. Tải lại trước khi xác nhận lưu trú.",
+        );
+        const o = b.orders.find((x) => x.id === p.id);
+        guard(
+          o && active(o) && typeof p.done === "boolean",
+          "Kiểm tra booking.",
+        );
+        const state = registration(o, today);
+        guard(state.inside, "Chỉ đánh dấu khi khách đã check-in và đang ở.");
+        guard(state.done !== p.done, "Trạng thái lưu trú không thay đổi.");
+        guard(
+          !p.done || state.places.every((s) => s.room),
+          "Hãy xếp căn trước khi xác nhận lưu trú.",
+        );
+        writeRecord(o, p.done, actor);
+      } else if (p.op === "orders") {
         guard(Array.isArray(p.orders) && p.orders.length > 0);
         for (const o of p.orders as Order[]) {
           const prev = b.orders.find((x) => x.id === o.id);
@@ -530,6 +563,7 @@ export async function POST(req: Request) {
           }
           if (prev && prev.stays.length !== o.stays.length)
             guard(can("assign"));
+          updateRecord(o, prev, actor);
           if (prev) b.orders[b.orders.indexOf(prev)] = o;
           else b.orders.push(o);
         }

@@ -22,6 +22,9 @@ import {
   overlap,
 } from "../schedule";
 import "../planner.css";
+import { Mark } from "./stay/Register";
+import { registration } from "./stay/record";
+import { Confirmation } from "./stay/Confirmation";
 import {
   indexSchedule,
   inventory,
@@ -75,6 +78,7 @@ const sources = [
   "Sale",
 ];
 export default function Planner({
+  recordStay,
   snapshot,
   overview,
   target,
@@ -89,6 +93,7 @@ export default function Planner({
   orders,
   commit,
 }: {
+  recordStay: (o: Order, done: boolean) => Promise<boolean>;
   snapshot: Snapshot;
   overview: (k: Job) => void;
   target: Target | null;
@@ -1351,6 +1356,36 @@ export default function Planner({
                 {edit.locked ? "Mở khóa" : "Khóa đơn"}
               </button>
             </div>
+            {original &&
+              active(original) &&
+              can("status") &&
+              original.status === "Đã check-in" && (
+                <Mark
+                  o={original}
+                  r={registration(original, today)}
+                  units={data.units}
+                  dirty={JSON.stringify(original) !== JSON.stringify(edit)}
+                  save={async (o, done) => {
+                    const ok = await recordStay(o, done);
+                    if (ok) {
+                      E(null);
+                      U([]);
+                      X("");
+                    }
+                    return ok;
+                  }}
+                />
+              )}
+            {original &&
+              ["Đã xác nhận", "Đã check-in", "Đã check-out"].includes(
+                original.status,
+              ) &&
+              (can("booking") || can("status")) && (
+                <Confirmation
+                  o={original}
+                  dirty={JSON.stringify(original) !== JSON.stringify(edit)}
+                />
+              )}
             <fieldset disabled={blocked}>
               <div className="fields">
                 {(

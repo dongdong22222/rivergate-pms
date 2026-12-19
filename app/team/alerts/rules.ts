@@ -2,16 +2,18 @@ import { active, add, kinds, type Order, type Stay } from "../../schedule";
 import { vnDay, waiting, approved, vnd, dateLabel } from "../ledger";
 import { applies, makeBill, dayIn, charges } from "../rent";
 import type { Board, Member } from "../model";
+import { registration, detail, account } from "../stay/record";
 import { operations } from "../dailyStats";
 
 export type Notice = {
   id: string;
   level: 0 | 1 | 2;
-  group: "Vận hành" | "Tài chính" | "Căn hộ";
+  group: "Lưu trú" | "Vận hành" | "Tài chính" | "Căn hộ";
   title: string;
   text: string;
   day: string;
-  tab: "Lịch" | "Thu tiền" | "Sổ quỹ" | "Host" | "Duyệt" | "Chi phí";
+  tab:
+    "Lưu trú" | "Lịch" | "Thu tiền" | "Sổ quỹ" | "Host" | "Duyệt" | "Chi phí";
   order?: string;
   room?: string;
   ref?: string;
@@ -113,6 +115,7 @@ export function notices(b: Board, me: Member, today: string, time: string) {
     if (waiting(r))
       pending.set(r.order, (pending.get(r.order) || 0) + r.amount);
   if (ops) capacity(b, today, push);
+  const units = new Map(b.rooms.map((r) => [r.id, r]));
   const soon = add(today, 2),
     yesterday = add(today, -1);
   for (const o of b.orders) {
@@ -128,6 +131,33 @@ export function notices(b: Board, me: Member, today: string, time: string) {
     const out = o.status === "Đã check-out",
       inside = o.status === "Đã check-in";
     const details = o.id + " · " + o.name;
+    if (can("status")) {
+      const r = registration(o, today);
+      if (r.needs) {
+        const id = [
+          "register",
+          o.id,
+          r.key,
+          r.last?.rev || 0,
+          r.until,
+          ...r.moves.map((m) => m.day + "-" + m.to),
+        ].join(":");
+        push({
+          id,
+          level: 2,
+          group: "Lưu trú",
+          title: r.title,
+          text:
+            details +
+            " · " +
+            detail(r, units) +
+            (r.triggered && !r.moves.length ? " · " + account(r, units) : ""),
+          day: today,
+          tab: "Lưu trú",
+          order: o.id,
+        });
+      }
+    }
     const task = (
       key: string,
       title: string,
@@ -160,6 +190,7 @@ export function notices(b: Board, me: Member, today: string, time: string) {
         );
       }
       if (
+        (!can("status") || !inside) &&
         o.stays.some(
           (s) =>
             s.start === today &&
