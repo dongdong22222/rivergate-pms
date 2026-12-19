@@ -20,6 +20,7 @@ import {
   type Payment,
   type Closing,
 } from "../../team/ledger";
+import { unpack } from "../../team/alerts/unpack";
 import { createClient } from "@supabase/supabase-js";
 import { isDeepStrictEqual as equal } from "node:util";
 import { labels, type Member, type Board } from "../../team/model";
@@ -63,25 +64,6 @@ function flatten(b: Board) {
   for (const [k, body] of Object.entries(b.books || {}))
     rows.push({ kind: "books", k, body });
   return rows;
-}
-function unpack(rows: Row[]): Board {
-  const b: Board = {
-    rooms: [],
-    hosts: [],
-    hostPays: [],
-    receipts: [],
-    payments: [],
-    closings: [],
-    orders: [],
-    accounts: [],
-    qrAccounts: [],
-    books: {},
-  };
-  for (const r of rows)
-    if (r.kind === "books") b.books[r.k] = r.body as Board["books"][string];
-    else (b[r.kind as Exclude<keyof Board, "books">] as unknown[]).push(r.body);
-  b.receipts.sort((a, c) => c.stamp.localeCompare(a.stamp));
-  return b;
 }
 function valid(b: Board) {
   guard(b.rooms.length);

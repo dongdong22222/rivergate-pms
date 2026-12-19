@@ -1,0 +1,303 @@
+.tm.pmsShell > header button.remBell {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  border: 1px solid #416069;
+  background: #0c343d;
+  min-width: 42px;
+  justify-content: center;
+  padding: 6px 12px;
+  overflow: visible;
+}
+.tm.pmsShell > header button.remBell:hover {
+  background: #154c52;
+}
+.remBell b {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  background: #ffdb98;
+  color: #633304;
+  border-radius: 15px;
+  min-width: 18px;
+  padding: 1px 4px;
+  font: bold 11px/16px Arial;
+}
+.tm .remCenter[open] {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(434px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100vw;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  color: #12393f;
+  background: #f5f8f8;
+  box-shadow: -16px 0 60px #123d4929;
+  font:
+    14px/1.44 "Segoe UI",
+    Arial,
+    sans-serif;
+  text-align: left;
+  white-space: normal;
+}
+.tm .remCenter::backdrop {
+  background: #04282d55;
+}
+.remPanel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.remPanel * {
+  box-sizing: border-box;
+}
+.tm.pmsShell > header .remPanel button {
+  background: none;
+  padding: 0;
+  margin: 0;
+  color: #067368;
+  font-size: 13px;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.tm.pmsShell > header .remPanel button:hover {
+  color: #074548;
+  background: #ecf5f2;
+}
+.tm .remPanel button:focus-visible {
+  outline: 2px solid #e79443;
+  outline-offset: 1px;
+}
+.remPanel h2,
+.remPanel p {
+  margin: 0;
+}
+.remAlertTop,
+.remRead,
+.remLine,
+.remModes,
+.remControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.remAlertTop {
+  padding: 20px 20px 18px;
+  color: white;
+  background: #0c393f;
+}
+.remAlertTop h2 {
+  font:
+    bold 23px/1.5 RemManrope,
+    Arial,
+    sans-serif;
+  letter-spacing: -0.55px;
+  color: white;
+}
+.remAlertTop p {
+  color: #bce1da;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.tm.pmsShell > header .remPanel .remX {
+  font: 24px/1 Arial;
+  color: white;
+  border: 1px solid #698687;
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+}
+.remModes {
+  background: white;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 12px 14px 6px;
+}
+.tm.pmsShell > header .remModes button {
+  padding: 6px 8px;
+  color: #516972;
+  font-size: 12px;
+}
+.tm.pmsShell > header .remModes button[aria-pressed="true"] {
+  background: #d9f4eb;
+  color: #006354;
+}
+.remRead {
+  padding: 7px 20px 12px;
+  background: white;
+  font-size: 13px;
+  border-bottom: 1px solid #dae6e4;
+}
+.remRead label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.remRead input {
+  accent-color: #087568;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.remStack {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: 12px 14px;
+}
+.remStack article {
+  background: white;
+  padding: 13px 16px;
+  border: 1px solid #dde8e6;
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  margin: 0 0 10px;
+  --accent: #087a73;
+  --soft: #dcf4ed;
+}
+.remStack [data-level="0"] {
+  --accent: #b63042;
+  --soft: #ffedef;
+}
+.remStack [data-level="1"] {
+  --accent: #945610;
+  --soft: #fff1db;
+}
+.remStack [data-read="true"] {
+  border-left-color: #d0dcda;
+  background: #f9fbfb;
+}
+.remLine {
+  justify-content: flex-start;
+  min-height: 24px;
+}
+.remLine b {
+  color: var(--accent);
+  background: var(--soft);
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.remLine em {
+  font-size: 12px;
+  font-style: normal;
+  color: #657d81;
+}
+.tm.pmsShell > header .remLine button {
+  margin-left: auto;
+  width: 28px;
+  height: 25px;
+  justify-content: center;
+  color: #077266;
+  border: 1px solid #d1e8e4;
+}
+.tm.pmsShell > header .remPanel button.remGo {
+  display: block;
+  white-space: normal;
+  width: 100%;
+  padding: 7px 0 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.tm.pmsShell > header .remStack .remGo strong,
+.remQuiet strong {
+  font-size: 16px;
+  color: #153940;
+  display: block;
+  letter-spacing: 0;
+  white-space: normal;
+  margin: 0;
+}
+.remGo p,
+.remQuiet p,
+.remControls p {
+  color: #566a70;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 3px 0 8px;
+}
+.remGo i {
+  font-style: normal;
+  font-size: 12px;
+}
+.remControls {
+  border-top: 1px solid #dae6e4;
+  background: white;
+  padding: 14px 18px max(env(safe-area-inset-bottom), 14px);
+}
+.remControls p {
+  font-size: 12px;
+  margin: 2px 0 0;
+}
+.tm.pmsShell > header .remControls strong {
+  font-size: 14px;
+  letter-spacing: 0;
+  color: #16393f;
+}
+.tm.pmsShell > header .remControls button,
+.tm.pmsShell > header button.remMore {
+  border: 1px solid #d2e4df;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.tm.pmsShell > header .remControls button:nth-child(2) {
+  margin-left: auto;
+}
+.tm.pmsShell > header .remControls button[aria-checked="true"] {
+  background: #08776e;
+  color: white;
+}
+.remQuiet {
+  text-align: center;
+  margin: 18% auto 0;
+}
+.remQuiet svg {
+  margin: auto auto 10px;
+  color: #088573;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .remCenter[open] {
+    animation: remRight 0.18s ease-out;
+  }
+  @keyframes remRight {
+    from {
+      transform: translateX(50px);
+      opacity: 0;
+    }
+  }
+}
+@media (max-width: 440px) {
+  .remModes {
+    padding: 8px 9px;
+  }
+  .remRead,
+  .remControls {
+    padding-inline: 12px;
+  }
+  .remStack {
+    padding: 10px;
+  }
+}
+.remStack summary {
+  color: #123a40;
+  font-size: 15px;
+  font-weight: bold;
+  margin-top: 9px;
+  cursor: pointer;
+}
+.remStack summary::marker {
+  color: #087568;
+}
+.tm.pmsShell > header .remStack details .remGo {
+  border-top: 1px solid #e2ecea;
+  margin-top: 10px;
+  border-radius: 0;
+}

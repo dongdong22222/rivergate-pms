@@ -704,6 +704,7 @@ function History({ items, show }: { items: Item[]; show: (x: Item) => void }) {
 }
 
 export default function Properties({
+  focus,
   state,
   send,
   costs,
@@ -711,16 +712,33 @@ export default function Properties({
   state: State;
   send: Send;
   costs: boolean;
+  focus?: { day: string; room?: string };
 }) {
   const { board, today } = state;
-  const [month, period] = useState(today.slice(0, 7)),
+  const [month, period] = useState((focus?.day || today).slice(0, 7)),
     [view, tab] = useState(0),
-    [q, search] = useState(""),
+    [q, search] = useState(
+      board.rooms.find((r) => r.id === focus?.room)?.code || "",
+    ),
     [type, kind] = useState(""),
     [filter, choose] = useState("");
   const [setupQR, setup] = useState(false);
   const [editing, contract] = useState<Room | null>(null),
-    [bill, show] = useState<Item | null>(null),
+    [bill, show] = useState<Item | null>(() => {
+      const room = board.rooms.find(
+        (r) => r.id === focus?.room && r.kind === "internal",
+      );
+      if (!costs || !room) return null;
+      const entry = board.books[month]?.[room.id];
+      return entry || applies(room, month)
+        ? {
+            room,
+            b: entry ? billing(room, entry) : makeBill(room),
+            saved: !!entry,
+            m: month,
+          }
+        : null;
+    }),
     [paste, excel] = useState(false);
   function close() {
     setup(false);

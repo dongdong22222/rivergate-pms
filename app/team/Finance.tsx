@@ -23,6 +23,7 @@ type Props = {
   state: State;
   tab: string;
   initial: string;
+  focus?: { day: string; ref?: string };
   send: (p: Record<string, unknown>) => Promise<boolean>;
   proof: (id: string, out: boolean) => Promise<string>;
 };
@@ -318,7 +319,7 @@ function ReviewList({
   const { tab, send, proof, state } = props,
     review = tab === "Duyệt",
     dayView = tab === "Sổ quỹ";
-  const [q, Q] = useState(""),
+  const [q, Q] = useState(review ? props.focus?.ref || "" : ""),
     [status, F] = useState(review ? "Chờ duyệt" : ""),
     [method, M] = useState(""),
     [day, D] = useState(""),
@@ -791,7 +792,7 @@ export default function Finance(props: Props) {
 
   const { state, tab, initial, send } = props,
     b = state.board;
-  const [day, D] = useState(state.today),
+  const [day, D] = useState(props.focus?.day || state.today),
     [order, O] = useState(initial);
   const review = tab === "Duyệt",
     book = tab === "Sổ quỹ",

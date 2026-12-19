@@ -645,12 +645,14 @@ type Popup =
   | { mode: "edit" | "add" | "pay"; hostId: string; focus?: string }
   | { mode: "receipt"; id: string };
 export default function HostDesk({
+  initialOrder,
   state,
   manage,
   settle,
   send,
 }: {
   state: State;
+  initialOrder?: string;
   manage: boolean;
   settle: boolean;
   send: Send;
@@ -658,7 +660,7 @@ export default function HostDesk({
   const [tab, show] = useState(settle ? "Booking" : "Đối tác"),
     [host, filter] = useState(""),
     [status, pick] = useState(""),
-    [search, find] = useState(""),
+    [search, find] = useState(initialOrder || ""),
     [limit, more] = useState(60);
   const [popup, open] = useState<Popup | null>(null),
     [exporting, wait] = useState(false),

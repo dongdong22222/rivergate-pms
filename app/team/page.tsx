@@ -3,6 +3,8 @@ import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
 import HostDesk from "./HostDesk";
 import Login from "./rem/Login";
+import Center from "./alerts/Center";
+import type { Notice } from "./alerts/rules";
 import Planner from "./TeamPlanner";
 import Operations from "./Operations";
 import { operations, type Target, type Job } from "./dailyStats";
@@ -202,6 +204,9 @@ export default function Team() {
   const [job, pick] = useState<Job>("in");
   const [selectedDay, chooseDay] = useState("");
   const [target, direct] = useState<Target | null>(null);
+  const [fresh, observe] = useState<State | null>(null);
+  const [jump, goTo] = useState<Notice | null>(null);
+  const [visit, jumpKey] = useState(0);
   const lock = useRef(false);
   const menu = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -265,6 +270,7 @@ export default function Team() {
           "Hãy cập nhật cả app/api/team/route.ts lên V1.7C rồi tải lại.",
         );
       if (saved && next.rev !== committed) E((x) => x + 1);
+      observe(null);
       S(next);
       X(false);
 
@@ -296,6 +302,8 @@ export default function Team() {
   useEffect(() => {
     if (!state) return;
     let live = true;
+    let fetched = String(state.rev) + state.today,
+      reading = false;
     async function ping() {
       if (lock.current) return;
       try {
@@ -309,8 +317,27 @@ export default function Team() {
           M("Đã sang ngày mới theo giờ Việt Nam.");
           X(true);
         } else if (v.rev !== state?.rev) X(true);
+        // Refresh the bell without replacing any unsaved work.
+        if (!reading && fetched !== String(v.rev) + v.today) {
+          reading = true;
+          try {
+            const latest: State = await request({ op: "read" });
+            if (!live || lock.current) return;
+            if (JSON.stringify(latest.me) !== JSON.stringify(state?.me)) {
+              location.reload();
+              return;
+            }
+            fetched = String(latest.rev) + latest.today;
+            observe(latest);
+          } catch {
+            if (live) M("Chưa cập nhật được thông báo. Đang thử lại.");
+          } finally {
+            reading = false;
+          }
+        }
       } catch {
         if (live && !lock.current) {
+          observe(null);
           S(null);
           M("Kiểm tra kết nối hoặc quyền đăng nhập.");
           T("Lịch");
@@ -373,6 +400,36 @@ export default function Team() {
     collapse(false);
     T("Host");
   };
+  const openNotice = (n: Notice) => {
+    if (lock.current) return false;
+    if (stale && !fresh) {
+      M("Cần tải bản mới trước khi mở thông báo.");
+      return false;
+    }
+    if (
+      (stale ||
+        fresh ||
+        ["Phiếu chi", "Sổ quỹ", "Thu tiền", "Duyệt"].includes(tab)) &&
+      !confirm(
+        "Mở thông báo sẽ bỏ nội dung chưa lưu trên màn hình này. Tiếp tục?",
+      )
+    )
+      return false;
+    if (fresh) {
+      S(fresh);
+      observe(null);
+      X(false);
+      M("");
+      E((x) => x + 1);
+    }
+    goTo(n);
+    jumpKey((x) => x + 1);
+    collapse(false);
+    O(n.order || "");
+    if (n.tab === "Lịch") direct({ day: n.day, order: n.order, room: n.room });
+    T(n.tab);
+    return true;
+  };
   const tabs = [
     "Lịch",
     "Tổng quan",
@@ -420,6 +477,9 @@ export default function Team() {
           <i aria-hidden="true" />
           <small>RiverGate</small>
         </strong>
+        {rev > 0 && (
+          <Center key={me.user_id} state={fresh || state} open={openNotice} />
+        )}
         {rev > 0 &&
           tabs.map(
             (t) =>
@@ -430,6 +490,7 @@ export default function Team() {
                   className={tab === t ? "go" : ""}
                   onClick={() => {
                     collapse(false);
+                    goTo(null);
                     O("");
                     if (t === "Tổng quan") {
                       chooseDay("");
@@ -531,6 +592,7 @@ export default function Team() {
             )}
             {tab === "Lịch" && snapshot && (
               <Planner
+                key={visit}
                 snapshot={snapshot}
                 overview={(k) => {
                   chooseDay("");
@@ -570,6 +632,8 @@ export default function Team() {
             )}
             {tab === "Host" && (can("host") || can("settle")) && (
               <HostDesk
+                key={visit}
+                initialOrder={jump?.tab === "Host" ? jump.order : undefined}
                 state={state}
                 send={send}
                 manage={can("host")}
@@ -582,7 +646,8 @@ export default function Team() {
             {((["Thu tiền", "Phiếu chi"].includes(tab) && can("collect")) ||
               (["Duyệt", "Sổ quỹ"].includes(tab) && can("approve"))) && (
               <Finance
-                key={tab}
+                key={tab + visit}
+                focus={jump?.tab === tab ? jump : undefined}
                 tab={tab}
                 state={state}
                 send={send}
@@ -595,7 +660,8 @@ export default function Team() {
             {tab === "Báo cáo" && mayReport(me) && <Dashboard state={state} />}
             {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (
               <Properties
-                key={tab}
+                key={tab + visit}
+                focus={jump?.tab === tab ? jump : undefined}
                 state={state}
                 send={send}
                 costs={tab === "Chi phí"}
