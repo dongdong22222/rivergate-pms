@@ -3,6 +3,8 @@ import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
 import HostDesk from "./HostDesk";
 import Planner from "./TeamPlanner";
+import Operations from "./Operations";
+import { operations, type Target, type Job } from "./dailyStats";
 import Finance from "./Finance";
 import { waiting } from "./ledger";
 
@@ -195,6 +197,9 @@ export default function Team() {
     [tab, T] = useState("Lịch"),
     [order, O] = useState(""),
     [epoch, E] = useState(0);
+  const [job, pick] = useState<Job>("in");
+  const [selectedDay, chooseDay] = useState("");
+  const [target, direct] = useState<Target | null>(null);
   const lock = useRef(false);
   const menu = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -326,6 +331,24 @@ export default function Team() {
     await db().auth.signOut({ scope: "local" });
     location.reload();
   };
+  const overviewDay =
+    tab === "Tổng quan" && selectedDay ? selectedDay : state?.today;
+  const snapshot = useMemo(
+    () =>
+      state && overviewDay && (tab === "Lịch" || tab === "Tổng quan")
+        ? operations(
+            state.board,
+            overviewDay,
+            awaiting,
+            state.me.role === "admin" ||
+              state.me.permissions.includes("settle"),
+          )
+        : null,
+    [state, overviewDay, awaiting, tab],
+  );
+  useEffect(() => {
+    if (tab === "Lịch" && target) direct(null);
+  }, [tab, target]);
   if (!state)
     return (
       <main className="tm login">
@@ -352,8 +375,17 @@ export default function Team() {
       admin ||
       (me.permissions.includes(k) &&
         (k !== "expenses" || me.role === "accountant"));
+  const collect = (id: string) => {
+    O(id);
+    T("Thu tiền");
+  };
+  const openHost = () => {
+    collapse(false);
+    T("Host");
+  };
   const tabs = [
     "Lịch",
+    "Tổng quan",
     (can("host") || can("settle")) && "Host",
     can("collect") && "Thu tiền",
     can("collect") && "Phiếu chi",
@@ -411,6 +443,10 @@ export default function Team() {
                   onClick={() => {
                     collapse(false);
                     O("");
+                    if (t === "Tổng quan") {
+                      chooseDay("");
+                      pick("in");
+                    }
                     T(t);
                   }}
                 >
@@ -473,23 +509,51 @@ export default function Team() {
         </section>
       ) : (
         <div className="stage" key={epoch}>
-          {tab === "Lịch" && (
+          {tab === "Tổng quan" && snapshot && (
+            <Operations
+              key={snapshot.day}
+              today={state.today}
+              d={snapshot}
+              job={job}
+              pick={pick}
+              chooseDay={chooseDay}
+              openHost={openHost}
+              collect={can("collect") ? collect : undefined}
+              printed={
+                can("booking") || can("status")
+                  ? (o) => {
+                      void send({
+                        op: "orders",
+                        orders: [{ ...o, printed: true }],
+                      });
+                    }
+                  : undefined
+              }
+              view={(next) => {
+                direct(next);
+                T("Lịch");
+              }}
+            />
+          )}
+          {tab === "Lịch" && snapshot && (
             <Planner
+              snapshot={snapshot}
+              overview={(k) => {
+                chooseDay("");
+                pick(k);
+                collapse(false);
+                T("Tổng quan");
+              }}
+              target={target}
               admin={admin}
               can={can}
               rooms={b.rooms}
               orders={b.orders}
               hosts={b.hosts}
-              openHost={() => {
-                collapse(false);
-                T("Host");
-              }}
+              openHost={openHost}
               pending={awaiting}
               today={state.today}
-              collect={(id) => {
-                O(id);
-                T("Thu tiền");
-              }}
+              collect={collect}
               commit={async (next) => {
                 const previous = new Map(b.orders.map((o) => [o.id, o]));
                 const keys = new Set(next.map((o) => o.id));

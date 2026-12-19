@@ -34,6 +34,8 @@ import {
   categories,
 } from "./CalendarGrid";
 import "./timeline.css";
+import { TodayStrip } from "./Operations";
+import type { Snapshot, Job, Target } from "./dailyStats";
 const sizes = [7, 14, 31];
 function settings() {
   const defaults = {
@@ -73,6 +75,9 @@ const sources = [
   "Sale",
 ];
 export default function Planner({
+  snapshot,
+  overview,
+  target,
   can,
   admin,
   pending,
@@ -84,6 +89,9 @@ export default function Planner({
   orders,
   commit,
 }: {
+  snapshot: Snapshot;
+  overview: (k: Job) => void;
+  target: Target | null;
   can: (k: string) => boolean;
   admin: boolean;
   pending: Map<string, number>;
@@ -96,6 +104,37 @@ export default function Planner({
   commit: (o: Order[]) => Promise<boolean>;
 }) {
   const [initial] = useState(settings);
+  const [jump] = useState(target);
+  const firstDay = jump?.day || today;
+  const [showStats, displayStats] = useState(() => {
+    try {
+      const v = localStorage.getItem("rvg.today.18a");
+      return v === null ? window.innerWidth > 850 : v === "1";
+    } catch {
+      return false;
+    }
+  });
+  function switchStats(next: boolean) {
+    displayStats(next);
+    try {
+      localStorage.setItem("rvg.today.18a", next ? "1" : "0");
+    } catch {}
+  }
+  useLayoutEffect(() => {
+    if (!jump?.room) return;
+    const frame = requestAnimationFrame(() => {
+      const root = board.current,
+        el = document.getElementById("unit-" + jump.room);
+      if (el && root) {
+        root.scrollTop +=
+          el.getBoundingClientRect().top -
+          root.getBoundingClientRect().top -
+          root.clientHeight / 2;
+        el.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump]);
   const [countDays, span] = useState(initial.count),
     [width, Z] = useState(initial.width),
     [dense, setDense] = useState(initial.dense),
@@ -132,18 +171,20 @@ export default function Planner({
     Math.floor(((viewport - label - 1) / countDays) * 64) / 64,
   );
   const zoom = width || fit;
-  const [focus, selectDay] = useState(today),
+  const [focus, selectDay] = useState(firstDay),
     [kind, choose] = useState(""),
-    [start, move] = useState(today),
+    [start, move] = useState(firstDay),
     [wide, W] = useState(false),
     [q, Q] = useState(""),
     [fold, F] = useState<string[]>([]);
   const [quick, K] = useState<Order | null>(null);
-  const [edit, E] = useState<Order | null>(null),
+  const [edit, E] = useState<Order | null>(() =>
+      jump?.order ? orders.find((b) => b.id === jump.order) || null : null,
+    ),
     [error, X] = useState(""),
     [undo, U] = useState<Order[][]>([]),
     [tab, T] = useState("Chờ xếp");
-  const [until, D] = useState(add(today, 1));
+  const [until, D] = useState(add(firstDay, 1));
   const setStart = (d: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "1900-01-01" || d > "2199-12-31")
       return;
@@ -767,6 +808,26 @@ export default function Planner({
           {helpButton}
         </div>
         <div className="tools filters">
+          {!showStats && (
+            <button
+              type="button"
+              className="opExpand"
+              aria-label="Mở thống kê hôm nay"
+              title="Mở thống kê hôm nay"
+              onClick={() => switchStats(true)}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M1 14V8h3v6zM6 14V2h3v12zM11 14V5h3v9z" />
+              </svg>{" "}
+              Thống kê
+            </button>
+          )}
           <select
             value={kind}
             aria-label="Loại căn"
@@ -808,7 +869,11 @@ export default function Planner({
                   T(t);
                 }}
               >
-                {t}
+                {t === "Khách đến"
+                  ? "Nhận căn"
+                  : t === "Khách đi"
+                    ? "Trả căn"
+                    : t}
                 {t === "Khách đến"
                   ? " · " + stats.arrivals
                   : t === "Khách đi"
@@ -832,6 +897,13 @@ export default function Planner({
           </div>
         </div>
       </div>
+      {showStats && (
+        <TodayStrip
+          d={snapshot}
+          pick={overview}
+          hide={() => switchStats(false)}
+        />
+      )}
       {legend && (
         <div className="calLegend">
           {statuses
@@ -860,7 +932,11 @@ export default function Planner({
           <aside className={"queue " + (tab === "Chờ xếp" ? "initial" : "")}>
             <div className="qhead">
               <strong>
-                {tab}
+                {tab === "Khách đến"
+                  ? "Nhận căn"
+                  : tab === "Khách đi"
+                    ? "Trả căn"
+                    : tab}
                 {["Khách đến", "Khách đi"].includes(tab)
                   ? " · " + date(focus)
                   : ""}
