@@ -7,6 +7,8 @@ import Finance from "./Finance";
 import { pending, waiting } from "./ledger";
 
 import Properties from "./Properties";
+import Dashboard from "./Dashboard";
+import { mayReport } from "./insights";
 import { labels, roles, defaults, type State, type Member } from "./model";
 import "./team.css";
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
@@ -387,6 +389,7 @@ export default function Team() {
     can("collect") && "Phiếu chi",
     can("approve") && "Duyệt",
     can("approve") && "Sổ quỹ",
+    mayReport(me) && "Báo cáo",
     can("expenses") && "Căn hộ",
     can("expenses") && "Chi phí",
     admin && "Nhân sự",
@@ -402,6 +405,7 @@ export default function Team() {
                 "Phiếu chi",
                 "Duyệt",
                 "Sổ quỹ",
+                "Báo cáo",
                 "Căn hộ",
                 "Chi phí",
               ].includes(tab)
@@ -553,6 +557,7 @@ export default function Team() {
               }
             />
           )}
+          {tab === "Báo cáo" && mayReport(me) && <Dashboard state={state} />}
           {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (
             <Properties
               key={tab}
