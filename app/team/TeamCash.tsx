@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { ReceiveSetup } from "./qr/TransferView";
+import type { Bank, Receive } from "./qr/transfer";
 import { active, uid, type Order } from "../schedule";
 import {
   methods,
@@ -32,6 +34,8 @@ export default function Cash({
   orders,
   rows,
   accounts,
+  qrAccounts,
+  saveQR,
   initial,
   selectOrder,
   write,
@@ -41,6 +45,8 @@ export default function Cash({
   orders: Order[];
   rows: Receipt[];
   accounts: string[];
+  qrAccounts: Receive[];
+  saveQR: (label: string, bank: Bank | null) => Promise<boolean>;
   initial: string;
   selectOrder: (s: string) => void;
   write: (
@@ -198,7 +204,11 @@ export default function Cash({
                 I(e.target.value);
                 selectOrder(e.target.value);
                 Ref("");
-                A("");
+                const o = orders.find(
+                  (o) => o.id === e.target.value && active(o),
+                );
+                const rest = o ? o.gross - o.paid - pending(rows, o.id) : 0;
+                A(transfer && rest > 0 ? String(rest) : "");
                 N("");
                 P("");
                 K(fileKey + 1);
@@ -250,9 +260,10 @@ export default function Cash({
                 onChange={(e) => {
                   M(e.target.value);
                   Ref("");
-                  C("");
+                  const useBank = e.target.value === methods[1];
+                  C(useBank && accounts.length === 1 ? accounts[0] : "");
                   if (e.target.value === "Tiền mặt USD") void load();
-                  A("");
+                  A(useBank && available > 0 ? String(available) : "");
                   R(null);
                   X("");
                 }}
@@ -296,10 +307,25 @@ export default function Cash({
                   ))}
                 </select>
               </label>
+              {account && (
+                <ReceiveSetup
+                  key={account}
+                  admin={admin}
+                  account={account}
+                  bank={qrAccounts.find((a) => a.id === account)?.bank}
+                  id={order?.id || ""}
+                  amount={amount}
+                  available={available}
+                  save={(bank) => saveQR(account, bank)}
+                />
+              )}
               <div hidden={!admin} className={admin ? "flex gap-2" : ""}>
                 <input
                   className={field}
-                  placeholder="Ngân hàng · tên · 4 số cuối"
+                  placeholder="Tên gợi nhớ, ví dụ VCB · 1234"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
                   value={bank}
                   onChange={(e) => B(e.target.value)}
                 />

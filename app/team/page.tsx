@@ -6,6 +6,7 @@ import Planner from "./TeamPlanner";
 import Operations from "./Operations";
 import { operations, type Target, type Job } from "./dailyStats";
 import Finance from "./Finance";
+import { Transfers } from "./qr/TransferView";
 import { waiting } from "./ledger";
 
 import Properties from "./Properties";
@@ -508,148 +509,156 @@ export default function Team() {
           )}
         </section>
       ) : (
-        <div className="stage" key={epoch}>
-          {tab === "Tổng quan" && snapshot && (
-            <Operations
-              key={snapshot.day}
-              today={state.today}
-              d={snapshot}
-              job={job}
-              pick={pick}
-              chooseDay={chooseDay}
-              openHost={openHost}
-              collect={can("collect") ? collect : undefined}
-              printed={
-                can("booking") || can("status")
-                  ? (o) => {
-                      void send({
-                        op: "orders",
-                        orders: [{ ...o, printed: true }],
-                      });
-                    }
-                  : undefined
-              }
-              view={(next) => {
-                direct(next);
-                T("Lịch");
-              }}
-            />
-          )}
-          {tab === "Lịch" && snapshot && (
-            <Planner
-              snapshot={snapshot}
-              overview={(k) => {
-                chooseDay("");
-                pick(k);
-                collapse(false);
-                T("Tổng quan");
-              }}
-              target={target}
-              admin={admin}
-              can={can}
-              rooms={b.rooms}
-              orders={b.orders}
-              hosts={b.hosts}
-              openHost={openHost}
-              pending={awaiting}
-              today={state.today}
-              collect={collect}
-              commit={async (next) => {
-                const previous = new Map(b.orders.map((o) => [o.id, o]));
-                const keys = new Set(next.map((o) => o.id));
-                if (
-                  keys.size !== next.length ||
-                  b.orders.some((o) => !keys.has(o.id))
-                )
-                  return false;
-                const changes = next.filter((o) => {
-                  const old = previous.get(o.id);
-                  return (
-                    old !== o &&
-                    (!old || JSON.stringify(old) !== JSON.stringify(o))
-                  );
-                });
-                if (!changes.length) return true;
-                return send({ op: "orders", orders: changes });
-              }}
-            />
-          )}
-          {tab === "Host" && (can("host") || can("settle")) && (
-            <HostDesk
-              state={state}
-              send={send}
-              manage={can("host")}
-              settle={can("settle")}
-            />
-          )}
-          {tab === "Nhân sự" && admin && (
-            <Members list={state.members} send={send} />
-          )}
-          {((["Thu tiền", "Phiếu chi"].includes(tab) && can("collect")) ||
-            (["Duyệt", "Sổ quỹ"].includes(tab) && can("approve"))) && (
-            <Finance
-              key={tab}
-              tab={tab}
-              state={state}
-              send={send}
-              initial={order}
-              proof={async (id, out) =>
-                (await request({ op: "proof", rev, id, out })).image
-              }
-            />
-          )}
-          {tab === "Báo cáo" && mayReport(me) && <Dashboard state={state} />}
-          {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (
-            <Properties
-              key={tab}
-              state={state}
-              send={send}
-              costs={tab === "Chi phí"}
-            />
-          )}
-          {tab === "Nhật ký" && can("audit") && (
-            <section className="box auditDesk">
-              <h2>
-                Nhật ký hoạt động <small>80 thao tác gần nhất</small>
-              </h2>
-              {state.logs.map((l) => (
-                <p key={l.rev}>
-                  <b>#{l.rev}</b>
-                  <time>
-                    {new Date(l.at).toLocaleString("vi-VN", {
-                      timeZone: "Asia/Ho_Chi_Minh",
-                    })}
-                  </time>
-                  <span>
-                    {state.members.find((m) => m.user_id === l.actor)
-                      ?.display_name || l.actor}
-                  </span>
-                  <strong>
-                    {{
-                      host: "Thêm căn Host",
-                      editHost: "Chỉnh thông tin Host",
-                      payHost: "Ghi trả Host",
-                      voidHost: "Hủy phiếu trả Host",
-                      orders: "Cập nhật booking",
-                      init: "Khởi tạo dữ liệu",
-                      member: "Cập nhật tài khoản",
-                      account: "Thêm tài khoản thu",
-                      lease: "Cập nhật căn hộ",
-                      monthly: "Tạo kỳ chi phí",
-                      bill: "Ghi chi phí theo căn",
-                      collect: "Gửi phiếu thu",
-                      spend: "Gửi phiếu chi",
-                      review: "Xử lý phiếu thu",
-                      reviewSpend: "Xử lý phiếu chi",
-                      close: "Chốt ngày",
-                      reopen: "Mở lại ngày",
-                    }[l.action] || l.action}
-                  </strong>
-                </p>
-              ))}
-            </section>
-          )}
-        </div>
+        <Transfers
+          key={epoch}
+          rev={rev}
+          blocked={stale || busy}
+          preview={(qr) => request({ op: "previewQR", rev, ...qr })}
+        >
+          <div className="stage">
+            {tab === "Tổng quan" && snapshot && (
+              <Operations
+                key={snapshot.day}
+                today={state.today}
+                d={snapshot}
+                job={job}
+                pick={pick}
+                chooseDay={chooseDay}
+                openHost={openHost}
+                collect={can("collect") ? collect : undefined}
+                printed={
+                  can("booking") || can("status")
+                    ? (o) => {
+                        void send({
+                          op: "orders",
+                          orders: [{ ...o, printed: true }],
+                        });
+                      }
+                    : undefined
+                }
+                view={(next) => {
+                  direct(next);
+                  T("Lịch");
+                }}
+              />
+            )}
+            {tab === "Lịch" && snapshot && (
+              <Planner
+                snapshot={snapshot}
+                overview={(k) => {
+                  chooseDay("");
+                  pick(k);
+                  collapse(false);
+                  T("Tổng quan");
+                }}
+                target={target}
+                admin={admin}
+                can={can}
+                rooms={b.rooms}
+                orders={b.orders}
+                hosts={b.hosts}
+                openHost={openHost}
+                pending={awaiting}
+                today={state.today}
+                collect={collect}
+                commit={async (next) => {
+                  const previous = new Map(b.orders.map((o) => [o.id, o]));
+                  const keys = new Set(next.map((o) => o.id));
+                  if (
+                    keys.size !== next.length ||
+                    b.orders.some((o) => !keys.has(o.id))
+                  )
+                    return false;
+                  const changes = next.filter((o) => {
+                    const old = previous.get(o.id);
+                    return (
+                      old !== o &&
+                      (!old || JSON.stringify(old) !== JSON.stringify(o))
+                    );
+                  });
+                  if (!changes.length) return true;
+                  return send({ op: "orders", orders: changes });
+                }}
+              />
+            )}
+            {tab === "Host" && (can("host") || can("settle")) && (
+              <HostDesk
+                state={state}
+                send={send}
+                manage={can("host")}
+                settle={can("settle")}
+              />
+            )}
+            {tab === "Nhân sự" && admin && (
+              <Members list={state.members} send={send} />
+            )}
+            {((["Thu tiền", "Phiếu chi"].includes(tab) && can("collect")) ||
+              (["Duyệt", "Sổ quỹ"].includes(tab) && can("approve"))) && (
+              <Finance
+                key={tab}
+                tab={tab}
+                state={state}
+                send={send}
+                initial={order}
+                proof={async (id, out) =>
+                  (await request({ op: "proof", rev, id, out })).image
+                }
+              />
+            )}
+            {tab === "Báo cáo" && mayReport(me) && <Dashboard state={state} />}
+            {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (
+              <Properties
+                key={tab}
+                state={state}
+                send={send}
+                costs={tab === "Chi phí"}
+              />
+            )}
+            {tab === "Nhật ký" && can("audit") && (
+              <section className="box auditDesk">
+                <h2>
+                  Nhật ký hoạt động <small>80 thao tác gần nhất</small>
+                </h2>
+                {state.logs.map((l) => (
+                  <p key={l.rev}>
+                    <b>#{l.rev}</b>
+                    <time>
+                      {new Date(l.at).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
+                    </time>
+                    <span>
+                      {state.members.find((m) => m.user_id === l.actor)
+                        ?.display_name || l.actor}
+                    </span>
+                    <strong>
+                      {{
+                        host: "Thêm căn Host",
+                        editHost: "Chỉnh thông tin Host",
+                        payHost: "Ghi trả Host",
+                        voidHost: "Hủy phiếu trả Host",
+                        orders: "Cập nhật booking",
+                        init: "Khởi tạo dữ liệu",
+                        member: "Cập nhật tài khoản",
+                        account: "Thêm tài khoản thu",
+                        receiveQR: "Cập nhật QR nhận tiền khách",
+                        lease: "Cập nhật căn hộ",
+                        monthly: "Tạo kỳ chi phí",
+                        bill: "Ghi chi phí theo căn",
+                        collect: "Gửi phiếu thu",
+                        spend: "Gửi phiếu chi",
+                        review: "Xử lý phiếu thu",
+                        reviewSpend: "Xử lý phiếu chi",
+                        close: "Chốt ngày",
+                        reopen: "Mở lại ngày",
+                      }[l.action] || l.action}
+                    </strong>
+                  </p>
+                ))}
+              </section>
+            )}
+          </div>
+        </Transfers>
       )}
     </main>
   );

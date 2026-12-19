@@ -825,7 +825,7 @@ export default function Finance(props: Props) {
     <div className="rgMoney">
       <div className="between mast">
         <div>
-          <small>RIVERGATE / TÀI CHÍNH · V1.6B</small>
+          <small>RIVERGATE / TÀI CHÍNH · V1.8D</small>
           <h1>
             {book
               ? "Sổ quỹ theo ngày"
@@ -878,6 +878,8 @@ export default function Finance(props: Props) {
               orders={b.orders}
               rows={b.receipts}
               accounts={b.accounts}
+              qrAccounts={b.qrAccounts || []}
+              saveQR={(label, bank) => send({ op: "receiveQR", label, bank })}
               initial={initial}
               selectOrder={O}
               write={async (rows, _, accounts) =>

@@ -19,6 +19,8 @@ import {
   type Bill,
 } from "./rent";
 import "./property.css";
+import { QrButton, BankFields } from "./qr/TransferView";
+import { emptyBank, sameBank, bankError, bankLine } from "./qr/transfer";
 
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
 type Item = { room: Room; m: string; b: Bill; saved: boolean };
@@ -130,9 +132,20 @@ function Money({
   );
 }
 type EditorProps = { admin: boolean; save: Send; close: () => void };
-function Contract({ room, admin, save, close }: EditorProps & { room: Room }) {
+function Contract({
+  room,
+  admin,
+  save,
+  close,
+  setupQR,
+}: EditorProps & { room: Room; setupQR: boolean }) {
+  const qrBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (setupQR) qrBox.current?.scrollIntoView({ block: "center" });
+  }, [setupQR]);
   const [r, set] = useState({
     ...room,
+    ownerBank: setupQR ? emptyBank : room.ownerBank,
     lease: room.lease || {},
     note: room.note || "",
     maintenance: !!room.maintenance,
@@ -160,7 +173,18 @@ function Contract({ room, admin, save, close }: EditorProps & { room: Room }) {
       )}
     </label>
   );
-  const error = problem(r);
+  const changed = !sameBank(room.ownerBank, r.ownerBank);
+  const error =
+    problem(r) ||
+    (r.ownerBank &&
+      (bankError(r.ownerBank) ||
+        (!r.lease.owner?.trim()
+          ? "Nhập tên chủ nhà trước khi lưu tài khoản."
+          : !changed &&
+              (room.lease?.owner?.trim() !== r.lease.owner.trim() ||
+                (room.lease?.phone || "") !== (r.lease.phone || ""))
+            ? "Gỡ tài khoản cũ và kiểm tra lại khi đổi chủ nhà hoặc số điện thoại."
+            : "")));
   return (
     <Sheet
       title={room.id ? "Hợp đồng · " + room.code : "Thêm căn nội bộ"}
@@ -169,6 +193,20 @@ function Contract({ room, admin, save, close }: EditorProps & { room: Room }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (
+            changed &&
+            !error &&
+            !confirm(
+              (r.ownerBank
+                ? "Liên kết tài khoản nhận tiền thuê căn " +
+                  r.code +
+                  "?\n" +
+                  bankLine(r.ownerBank)
+                : "Gỡ tài khoản nhận tiền thuê căn " + r.code + "?") +
+                "\nKiểm tra với chủ nhà trước khi lưu.",
+            )
+          )
+            return;
           if (!error) void save({ op: "lease", rooms: [r] });
         }}
       >
@@ -225,6 +263,43 @@ function Contract({ room, admin, save, close }: EditorProps & { room: Room }) {
             {field("phone", "Điện thoại", "tel")}
             {field("start", "Bắt đầu", "date")}
             {field("end", "Kết thúc", "date")}
+          </div>
+          <div className="rqSetup" ref={qrBox}>
+            <div className="rqLine">
+              <b>Chuyển khoản cho chủ nhà</b>
+              {admin && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    set({ ...r, ownerBank: r.ownerBank ? null : emptyBank })
+                  }
+                >
+                  {r.ownerBank ? "Gỡ tài khoản" : "+ Tài khoản chủ nhà"}
+                </button>
+              )}
+            </div>
+            {r.ownerBank ? (
+              admin ? (
+                <BankFields
+                  value={r.ownerBank}
+                  set={(ownerBank) => set({ ...r, ownerBank })}
+                />
+              ) : (
+                <small>{bankLine(r.ownerBank)}</small>
+              )
+            ) : (
+              <small>
+                {admin
+                  ? "Thêm ngân hàng, số tài khoản và tên người nhận để tạo QR thuê nhà."
+                  : "Admin chưa liên kết tài khoản chủ nhà."}
+              </small>
+            )}
+            {r.ownerBank && (
+              <small>
+                Lưu hợp đồng rồi bấm QR thuê ở danh sách căn. QR chỉ gồm tiền
+                thuê nhà.
+              </small>
+            )}
           </div>
           <h3>Tiền thuê và chi phí · VND</h3>
           <div className="pvGrid">
@@ -541,6 +616,12 @@ function Outstanding({
                 {due(x) ? "Hạn " + date(due(x)) : "Chưa đặt hạn"}
               </span>
               <span>{vnd(+x.b.amounts[0])}</span>
+              {x.room.ownerBank && (
+                <QrButton
+                  label="QR thuê"
+                  qr={{ kind: "rent", id: x.room.id, month: x.m }}
+                />
+              )}
               <button onClick={() => show(x)}>Xem khoản</button>
             </div>
           ))}
@@ -637,10 +718,12 @@ export default function Properties({
     [q, search] = useState(""),
     [type, kind] = useState(""),
     [filter, choose] = useState("");
+  const [setupQR, setup] = useState(false);
   const [editing, contract] = useState<Room | null>(null),
     [bill, show] = useState<Item | null>(null),
     [paste, excel] = useState(false);
   function close() {
+    setup(false);
     contract(null);
     show(null);
     excel(false);
@@ -727,7 +810,7 @@ export default function Properties({
         <div>
           <strong>
             RIVERGATE &nbsp; / &nbsp;{" "}
-            {costs ? "CHI PHÍ THÁNG" : "CĂN HỘ NỘI BỘ"} &nbsp; · &nbsp; V1.6C
+            {costs ? "CHI PHÍ THÁNG" : "CĂN HỘ NỘI BỘ"} &nbsp; · &nbsp; V1.8D
           </strong>
           <h1>{costs ? "Chi phí từng căn" : "Căn hộ và hợp đồng"}</h1>
         </div>
@@ -986,6 +1069,25 @@ export default function Properties({
                 <td>
                   {r.lease?.owner || "—"}
                   <small>{r.lease?.phone}</small>
+                  {r.ownerBank ? (
+                    <QrButton
+                      label="QR thuê"
+                      qr={{ kind: "rent", id: r.id, month: today.slice(0, 7) }}
+                    />
+                  ) : (
+                    editor.admin && (
+                      <button
+                        type="button"
+                        className="pvLink"
+                        onClick={() => {
+                          setup(true);
+                          contract(r);
+                        }}
+                      >
+                        + Cài QR
+                      </button>
+                    )
+                  )}
                 </td>
                 <td>
                   <b>{r.monthlyRent ? vnd(r.monthlyRent) : "—"}</b>
@@ -1032,6 +1134,17 @@ export default function Properties({
                   <td key={i}>
                     {Number(v) ? vnd(+v) : "—"}
                     {x.b.paid[i] && <small>✓ {date(x.b.paid[i])}</small>}
+                    {i === 0 &&
+                      Number(v) > 0 &&
+                      !x.b.paid[0] &&
+                      x.room.ownerBank && (
+                        <div>
+                          <QrButton
+                            label="QR thuê"
+                            qr={{ kind: "rent", id: x.room.id, month: x.m }}
+                          />
+                        </div>
+                      )}
                   </td>
                 ))}
                 <td>{vnd(+x.b.amounts[5] + +x.b.amounts[6])}</td>
@@ -1055,7 +1168,7 @@ export default function Properties({
           </Table>
         )}
       </div>
-      {editing && <Contract {...editor} room={editing} />}
+      {editing && <Contract {...editor} room={editing} setupQR={setupQR} />}
       {bill && <Cost {...editor} item={bill} today={today} />}
       {paste && <Paste {...editor} rooms={all} />}
     </section>

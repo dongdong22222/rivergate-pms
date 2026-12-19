@@ -2,7 +2,9 @@ import type { Order, Unit } from "../schedule";
 import type { Income, Payment, Closing } from "./ledger";
 import type { Books } from "../Monthly";
 import type { Lease } from "../Lease";
+import type { Bank, Receive } from "./qr/transfer";
 export type Room = Unit & {
+  ownerBank?: Bank | null;
   lease?: Lease;
   monthlyRent: number;
   property: string;
@@ -18,6 +20,7 @@ export type Board = {
   payments: Payment[];
   closings: Closing[];
   accounts: string[];
+  qrAccounts?: Receive[];
   books: Books;
 };
 export const labels = {

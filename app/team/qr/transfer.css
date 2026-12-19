@@ -1,0 +1,271 @@
+.tm .rqOpen,
+.tm .rqOpen:hover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #e0f6f1;
+  color: #006556;
+  border: 1px solid #aadfd3;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.tm .rqOpen:hover:not(:disabled) {
+  background: #c4eee6;
+}
+.tm .rqOpen:disabled {
+  opacity: 0.55;
+}
+.tm .rqSetup {
+  border: 1px solid #cce2df;
+  background: #f6fbfa;
+  margin: 10px 0;
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.tm .rqSetup small {
+  font-size: 12px;
+  color: #42646a;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.tm .rqSetup .rqOpen {
+  color: white;
+  background: #087869;
+  border-color: #087869;
+  min-height: 42px;
+  font-size: 14px;
+}
+.tm .rqSetup .rqOpen:hover:not(:disabled) {
+  background: #006051;
+}
+.tm .rqLine {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tm .rqLine button {
+  font-size: 13px;
+  padding: 7px 11px;
+}
+.tm .rqFields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 8px 0;
+}
+.tm .rqFields label:last-child {
+  grid-column: 1/-1;
+}
+.tm .rqFields :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.tm .rqSetup .rqLine:last-child {
+  margin-top: 7px;
+}
+.tm .rqSetup .rqLine:first-child {
+  margin: 0;
+}
+.tm .rqSetup :is(b, small) {
+  line-height: 1.45;
+}
+.tm .rqLine b {
+  font-size: 14px;
+  color: #18454d;
+}
+.tm .rqSetup .rqFields + small {
+  display: block;
+}
+.tm .rqSetup :is(button, select) {
+  white-space: normal;
+}
+.rqDialog {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  position: fixed;
+  inset: 0;
+  max-width: calc(100vw - 20px);
+  width: 418px;
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+  background: white;
+  color: #102f39;
+  font:
+    14px/1.45 Arial,
+    sans-serif;
+  box-shadow: 0 18px 62px #082b3850;
+}
+.rqDialog::backdrop {
+  background: #07242ec2;
+  backdrop-filter: blur(3px);
+}
+.rqDialog .rqTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #103b45;
+  color: white;
+  font-size: 12px;
+  letter-spacing: 1.15px;
+  padding: 9px 18px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.rqDialog .rqTop span {
+  color: #91e6d3;
+  letter-spacing: 0.6px;
+}
+.rqDialog .rqTop button {
+  border-radius: 9px;
+  background: #ffffff18;
+  border: 1px solid #ffffff40;
+  color: white;
+  cursor: pointer;
+  font-size: 23px;
+  width: 34px;
+  height: 34px;
+  line-height: 1;
+  padding: 0;
+}
+.rqDialog .rqMonth {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 8px 18px;
+  background: #eff8f6;
+  font-size: 13px;
+  color: #2d575c;
+}
+.rqDialog .rqMonth input {
+  border: 1px solid #cddfdf;
+  border-radius: 7px;
+  background: white;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  color: #0b4544;
+  font-size: 14px;
+}
+.rqDialog > p {
+  padding: 24px 18px;
+  margin: 0;
+}
+.rqDialog [role="alert"] {
+  color: #983417;
+}
+.rqCode {
+  padding: 16px 20px 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.rqCode h2 {
+  font-weight: 700;
+  font-size: 18px;
+  margin: 0;
+}
+.rqCode p {
+  font-size: 13px;
+  color: #4d6c73;
+  margin: 3px auto;
+}
+.rqCode strong {
+  font-size: 27px;
+  color: #007566;
+  display: block;
+  font-weight: 750;
+  margin-top: 6px;
+  line-height: 1.25;
+}
+.rqCode img {
+  display: block;
+  width: clamp(218px, 35vh, 290px);
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+.rqCode dl {
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: #f2f8f7;
+  font-size: 13px;
+}
+.rqCode dl > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+.rqCode dt {
+  color: #546d74;
+  white-space: nowrap;
+}
+.rqCode dd {
+  margin: 0;
+  font-weight: bold;
+  text-align: right;
+  user-select: all;
+}
+.rqCode .rqBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 13px;
+}
+.rqCode .rqBtns :is(button, a) {
+  cursor: pointer;
+  flex: auto;
+  border-radius: 9px;
+  padding: 10px 6px;
+  background: white;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid #c6dadb;
+  color: #1a4951;
+  text-decoration: none;
+}
+.rqCode .rqBtns a {
+  color: white;
+  background: #047868;
+  border-color: #047868;
+}
+.rqCode .rqBtns :is(button, a):hover {
+  border-color: #007565;
+}
+.rqCode .rqHint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  text-align: left;
+}
+@media (max-width: 560px) {
+  .tm .rqFields {
+    grid-template-columns: 1fr;
+  }
+  .tm .rqFields :is(input, select) {
+    font-size: 16px;
+  }
+  .rqCode {
+    padding: 12px;
+  }
+  .rqDialog .rqMonth {
+    padding: 7px 12px;
+  }
+  .rqCode .rqBtns :is(button, a) {
+    font-size: 12px;
+  }
+}

@@ -25,6 +25,12 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { labels, type Member, type Board } from "../../team/model";
 import { validate, active, kinds, type Order } from "../../schedule";
 import type { Receipt } from "../../Cash";
+import {
+  bankError,
+  sameBank,
+  validateAmount,
+  type Transfer,
+} from "../../team/qr/transfer";
 type Row = { kind: string; k: string; body: unknown };
 class Denied extends Error {}
 function guard(
@@ -43,6 +49,7 @@ function flatten(b: Board) {
   const rows: Row[] = [];
   for (const kind of [
     "rooms",
+    "qrAccounts",
     "hosts",
     "hostPays",
     "orders",
@@ -67,6 +74,7 @@ function unpack(rows: Row[]): Board {
     closings: [],
     orders: [],
     accounts: [],
+    qrAccounts: [],
     books: {},
   };
   for (const r of rows)
@@ -148,6 +156,80 @@ export async function POST(req: Request) {
         closeFor(b.closings, day)?.kind !== "close",
         "Ngày đã chốt. Liên hệ Admin nếu cần mở lại.",
       );
+    if (p.op === "previewQR") {
+      const result = (v: Transfer) => {
+        guard(!bankError(v.bank), "Kiểm tra tài khoản nhận tiền.");
+        guard(!validateAmount(v.amount), validateAmount(v.amount));
+        return Response.json(v, { headers: { "Cache-Control": "no-store" } });
+      };
+      if (p.kind === "guest") {
+        guard(can("collect"));
+        ensureOpen(today);
+        const o = b.orders.find((o) => o.id === p.id && active(o));
+        guard(o, "Chọn booking đang hoạt động.");
+        const bank = b.qrAccounts?.find((a) => a.id === p.label)?.bank;
+        guard(
+          b.accounts.includes(p.label) && bank,
+          "Admin cần cài tài khoản nhận QR.",
+        );
+        guard(
+          money(p.amount) &&
+            p.amount > 0 &&
+            p.amount <= o.gross - o.paid - pending(b.receipts, o.id),
+          "Số tiền vượt mức có thể thu sau khi trừ phiếu chờ duyệt.",
+        );
+        return result({
+          bank,
+          amount: p.amount,
+          memo: "RVG " + o.id,
+          title: "Thu tiền booking",
+          detail: o.id + " · " + o.name,
+          rent: false,
+        });
+      }
+      guard(p.kind === "rent" && can("expenses"));
+      const m = p.month;
+      guard(
+        typeof m === "string" && /^20\d\d-(0[1-9]|1[0-2])$/.test(m),
+        "Kiểm tra tháng trả tiền thuê.",
+      );
+      const r = b.rooms.find((r) => r.id === p.id && r.kind === "internal");
+      guard(
+        r && r.ownerBank,
+        "Admin cần lưu tài khoản chủ nhà trong hợp đồng.",
+      );
+      const saved = b.books[m]?.[r.id];
+      guard(saved || applies(r, m), "Căn không thuộc kỳ thuê này.");
+      const bill = billing(r, saved || makeBill(r));
+      guard(!bill.paid[0], "Kỳ này đã ghi trả tiền thuê. Không tạo QR nữa.");
+      guard(
+        !!bill.owner?.trim() &&
+          bill.owner.trim() === r.lease?.owner?.trim() &&
+          (bill.phone || "").replace(/\D/g, "") ===
+            (r.lease?.phone || "").replace(/\D/g, ""),
+        "Chủ nhà hoặc điện thoại trong kỳ khác hợp đồng hiện tại. Hãy đối chiếu trước.",
+      );
+      guard(+bill.amounts[0] > 0, "Chưa có tiền thuê cho tháng này.");
+      const period = m.slice(5) + "/" + m.slice(0, 4);
+      return result({
+        bank: r.ownerBank,
+        amount: +bill.amounts[0],
+        memo:
+          "RVG THUE " +
+          r.code.replace(/\./g, "") +
+          " T" +
+          m.slice(5) +
+          m.slice(0, 4),
+        title: "Trả tiền thuê · " + r.code,
+        detail:
+          period +
+          " · " +
+          bill.owner +
+          " · " +
+          (saved ? "Theo chi phí đã lưu" : "Theo hợp đồng, chưa ghi chi phí"),
+        rent: true,
+      });
+    }
     if (p.op === "proof") {
       const x = (p.out ? b.payments : b.receipts).find(
         (r: Income) => r.id === p.id,
@@ -241,6 +323,7 @@ export async function POST(req: Request) {
         delete r.image;
       }
       if (!can("collect") && !can("approve")) b.accounts = [];
+      if (!can("collect")) b.qrAccounts = [];
       const members = admin
         ? (await db.from("rvg_members").select("*")).data || []
         : [];
@@ -647,6 +730,21 @@ export async function POST(req: Request) {
           note: "",
           monthlyRent: 0,
         });
+      } else if (p.op === "receiveQR") {
+        guard(
+          admin && typeof p.label === "string" && b.accounts.includes(p.label),
+        );
+        guard(
+          p.bank === null || !bankError(p.bank),
+          "Kiểm tra thông tin nhận chuyển khoản.",
+        );
+        const list = (b.qrAccounts ??= []);
+        const old = list.find((a) => a.id === p.label);
+        if (old) old.bank = p.bank;
+        else {
+          guard(p.bank);
+          list.push({ id: p.label, bank: p.bank });
+        }
       } else if (p.op === "account") {
         guard(
           admin &&
@@ -883,6 +981,31 @@ export async function POST(req: Request) {
             monthlyRent: input.monthlyRent,
             note: input.note,
           };
+          if (
+            Object.hasOwn(input, "ownerBank") &&
+            !sameBank(input.ownerBank, old?.ownerBank)
+          ) {
+            guard(admin, "Chỉ Admin được đổi tài khoản chủ nhà.");
+            guard(
+              input.ownerBank === null ||
+                (!!input.ownerBank && !bankError(input.ownerBank)),
+              "Kiểm tra tài khoản chủ nhà.",
+            );
+            room.ownerBank = input.ownerBank;
+          }
+          if (room.ownerBank) {
+            guard(
+              typeof room.lease?.owner === "string" && room.lease.owner.trim(),
+              "Cần có tên chủ nhà để liên kết tài khoản.",
+            );
+            if (old?.ownerBank && sameBank(room.ownerBank, old.ownerBank)) {
+              guard(
+                old.lease?.owner?.trim() === room.lease.owner.trim() &&
+                  (old.lease?.phone || "") === (room.lease.phone || ""),
+                "Chủ nhà hoặc điện thoại thay đổi. Admin cần gỡ tài khoản cũ và kiểm tra lại trước khi liên kết.",
+              );
+            }
+          }
           const msg = problem(room);
           guard(!msg, code + " · " + msg);
           if (old) {
