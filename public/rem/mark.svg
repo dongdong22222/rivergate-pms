@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144"><title>REM</title><rect width="144" height="144" rx="32" fill="#084648"/><g transform="translate(19 22)" fill="white">
+<path d="M0 100V32Q0 24 10 19L47 0L61 7L25 25Q16 30 16 39V100Z"/>
+<path d="M22 100V43Q22 34 32 29L67 11L80 17C92 22 96 28 96 42C96 54 90 60 82 68L107 100H82L64 76L61 69Q68 68 72 66V46C72 37 64 31 55 31C45 32 37 39 37 49V92H29V100Z"/>
+<path d="M32 100V95H41V89H54V100Z"/>
+</g></svg>

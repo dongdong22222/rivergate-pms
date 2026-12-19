@@ -1,0 +1,502 @@
+@font-face {
+  font-family: RemManrope;
+  src: url("/rem/400Regular.woff") format("woff");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: RemManrope;
+  src: url("/rem/700Bold.woff") format("woff");
+  font-weight: 700;
+  font-display: swap;
+}
+.remGate,
+.remGate * {
+  box-sizing: border-box;
+}
+.remGate {
+  --rem-ink: #0b383c;
+  --rem-sub: #566c70;
+  --rem-accent: #006f65;
+  display: grid;
+  grid-template-columns: 54fr 46fr;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: #fcfdfb;
+  isolation: isolate;
+  font:
+    400 15px/1.5 RemManrope,
+    "Segoe UI",
+    sans-serif;
+  color: var(--rem-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.remGate :is(h1, p, form, button, input, summary, details) {
+  margin: 0;
+  padding: 0;
+}
+.remGate :is(button, input) {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 0;
+}
+.remGate :is(button, summary) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.remGate :is(button, summary):focus-visible {
+  outline: 3px solid #16a594;
+  outline-offset: 3px;
+}
+.remGate svg {
+  display: block;
+  flex: none;
+}
+.remScene {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin: clamp(12px, 1.28vw, 24px) 0 clamp(12px, 1.28vw, 24px)
+    clamp(12px, 1.28vw, 24px);
+  border-radius: 24px;
+  overflow: hidden;
+  color: #fff;
+  background:
+    linear-gradient(
+      180deg,
+      transparent 44%,
+      rgba(0, 23, 23, 0.06) 62%,
+      rgba(1, 23, 25, 0.74) 100%
+    ),
+    url("/rem/saigon.webp") 51% 50% / cover no-repeat #133f43;
+}
+.remPlace {
+  padding: clamp(34px, 4.05vw, 84px);
+}
+.remPlace .remRule {
+  width: 52px;
+  height: 2px;
+  background: #efca91;
+  margin: 0 0 19px;
+}
+.remPlace p {
+  font:
+    400 clamp(34px, 3.85vw, 80px)/1.17 Georgia,
+    "Times New Roman",
+    serif;
+  letter-spacing: -0.035em;
+  text-shadow: 0 1px 12px #041c1c4d;
+}
+.remPlace span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #fffcf6;
+  font-size: clamp(14px, 1.04vw, 19px);
+  margin-top: 14px;
+  letter-spacing: 0.01em;
+}
+.remPlace svg {
+  width: 18px;
+  height: 18px;
+  color: #ffe1ab;
+}
+.remEntry {
+  display: grid;
+  position: relative;
+  grid-template-rows: 1fr auto;
+  isolation: isolate;
+  min-width: 0;
+  padding: clamp(44px, 7vh, 92px) clamp(36px, 5.5vw, 146px) 0;
+}
+.remEntry:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  aspect-ratio: 800/175;
+  max-height: 17vh;
+  z-index: -1;
+  opacity: 0.26;
+  pointer-events: none;
+  background: url("/rem/horizon.svg") center bottom / 100% 100% no-repeat;
+}
+.remContent {
+  width: min(100%, clamp(400px, 28vw, 478px));
+  justify-self: center;
+  align-self: center;
+  min-width: 0;
+}
+.remBrand {
+  background: url("/rem/rem.svg") left center/contain no-repeat;
+  width: clamp(138px, 10vw, 166px);
+  aspect-ratio: 3.24;
+  margin-bottom: clamp(35px, 5.1vh, 58px);
+}
+.remMobileBrand {
+  display: none;
+}
+.remContent h1 {
+  font-family: inherit;
+  font-size: clamp(32px, 2.5vw, 42px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+  color: #0b3337;
+}
+.remContent .remSub {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.62;
+  color: var(--rem-sub);
+}
+.remContent form {
+  margin-top: clamp(25px, 4vh, 40px);
+}
+.remContent label {
+  display: block;
+  font-weight: 700;
+  color: #1b3a3e;
+  margin-bottom: 8px;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.remContent .remControl {
+  border: 1px solid #cedad8;
+  border-radius: 11px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px 0 16px;
+  height: clamp(50px, 6.35vh, 58px);
+  color: #6b8384;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+  box-shadow: 0 2px 4px #102f3a04;
+}
+.remContent .remControl + label {
+  margin-top: 20px;
+}
+.remContent .remControl:focus-within {
+  border-color: #078e7f;
+  box-shadow: 0 0 0 3px #078e7f19;
+  color: #00796c;
+}
+.remContent input {
+  display: block;
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  outline: 0;
+  color: var(--rem-ink);
+  font-size: 15px;
+  line-height: normal;
+  height: calc(100% - 6px);
+  border-radius: 5px;
+}
+.remContent input::placeholder {
+  color: #748689;
+  opacity: 1;
+}
+.remContent input:-webkit-autofill {
+  box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: var(--rem-ink);
+}
+.remContent input::-ms-reveal {
+  display: none;
+}
+.remContent .remEye {
+  padding: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  color: #547271;
+}
+.remContent .remEye:hover {
+  color: #006455;
+  background: #f0f7f5;
+}
+.remContent .remSubmit {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  border-radius: 11px;
+  font-size: 16px;
+  font-weight: 700;
+  background: var(--rem-accent);
+  color: white;
+  margin-top: 28px;
+  min-height: clamp(51px, 6.35vh, 58px);
+  box-shadow: 0 5px 13px #01514b19;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.remSubmit svg {
+  stroke-width: 2;
+}
+.remContent .remSubmit:disabled {
+  opacity: 0.78;
+  cursor: wait;
+}
+.remContent .remSubmit:hover:not(:disabled) {
+  background: #005f56;
+}
+.remContent .remSubmit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.remSubmit i {
+  display: block;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #ffffff6b;
+  border-top-color: white;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .remSubmit i {
+    animation: remSpin 0.8s linear infinite;
+  }
+}
+@keyframes remSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.remContent .remError,
+.remContent .remCaps {
+  border-radius: 8px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  background: #fff1eb;
+  color: #962e16;
+  overflow-wrap: anywhere;
+}
+.remContent .remCaps {
+  background: #fff6dd;
+  color: #84551e;
+}
+.remContent .remHelp {
+  margin-top: 17px;
+  color: #496464;
+  font-size: 13px;
+}
+.remHelp summary {
+  display: flex;
+  gap: 6px;
+  margin: auto;
+  list-style: none;
+  width: fit-content;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 0 5px;
+}
+.remHelp summary::-webkit-details-marker {
+  display: none;
+}
+.remHelp summary:hover {
+  color: #006755;
+}
+.remHelp svg {
+  width: 16px;
+  height: 16px;
+}
+.remHelp[open] svg:last-child {
+  transform: rotate(180deg);
+}
+.remHelp p {
+  padding: 10px 14px;
+  background: #eef6f4;
+  border-radius: 10px;
+  line-height: 1.65;
+}
+.remEntry .remFoot {
+  height: clamp(99px, 15vh, 185px);
+  padding-top: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  font-size: 12px;
+  color: #536e6c;
+  gap: 6px;
+}
+.remFoot svg {
+  width: 16px;
+  height: 16px;
+}
+.tm.pmsShell > header strong.remNavBrand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-inline: 4px 9px;
+}
+.remNavBrand i {
+  width: 76px;
+  height: 25px;
+  background: url("/rem/rem-white.svg") center/contain no-repeat;
+  display: block;
+}
+.remNavBrand small {
+  border-left: 1px solid #ffffff47;
+  padding-left: 10px;
+  font-size: 12px;
+  color: #c6eee6;
+  letter-spacing: 0.01em;
+  font-weight: 500;
+}
+@media (max-width: 1430px) {
+  .remNavBrand small {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .remGate {
+    grid-template-columns: 1fr 1fr;
+  }
+  .remEntry {
+    padding-inline: 4vw;
+  }
+  .remPlace {
+    padding-inline: 28px;
+  }
+  .remScene {
+    background-position: 54% 50%;
+  }
+}
+@media (max-height: 760px) and (min-width: 761px) {
+  .remEntry {
+    padding-top: 30px;
+  }
+  .remEntry .remFoot {
+    height: 76px;
+    padding-top: 9px;
+  }
+  .remEntry:after {
+    max-height: 75px;
+    background-size: cover;
+  }
+  .remBrand {
+    margin-bottom: 27px;
+  }
+  .remContent form {
+    margin-top: 22px;
+  }
+  .remContent .remControl + label {
+    margin-top: 15px;
+  }
+  .remContent .remSubmit {
+    margin-top: 22px;
+  }
+  .remContent .remHelp {
+    margin-top: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .remGate {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .remScene {
+    background-position: 50% 50%;
+    margin: 10px 10px 0;
+    border-radius: 18px;
+    justify-content: space-between;
+    min-height: clamp(162px, 27svh, 255px);
+    padding: 21px 22px;
+    background-image:
+      linear-gradient(165deg, #011f2585, transparent 54%, #001b1c99),
+      linear-gradient(0deg, #00131499, transparent 52%), url("/rem/saigon.webp");
+  }
+  .remPlace {
+    padding: 0;
+  }
+  .remPlace .remRule,
+  .remBrand {
+    display: none;
+  }
+  .remMobileBrand {
+    display: block;
+    width: 95px;
+    aspect-ratio: 3.24;
+    background: url("/rem/rem-white.svg") center / contain no-repeat;
+  }
+  .remPlace p {
+    font-size: 29px;
+  }
+  .remPlace span {
+    margin-top: 4px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .remPlace svg {
+    width: 14px;
+    height: 14px;
+  }
+  .remEntry {
+    padding: clamp(23px, 4svh, 44px) clamp(20px, 6.6vw, 46px) 0;
+  }
+  .remContent {
+    width: min(100%, 440px);
+  }
+  .remContent h1 {
+    font-size: clamp(26px, 7vw, 31px);
+  }
+  .remContent .remSub {
+    margin-top: 7px;
+    font-size: 14px;
+  }
+  .remContent form {
+    margin-top: 23px;
+  }
+  .remContent input {
+    font-size: 16px;
+  }
+  .remContent .remControl + label {
+    margin-top: 17px;
+  }
+  .remContent .remSubmit {
+    margin-top: 22px;
+  }
+  .remContent .remHelp {
+    margin-top: 12px;
+  }
+  .remEntry .remFoot {
+    height: clamp(84px, 13vh, 123px);
+    padding-top: 12px;
+  }
+  .remNavBrand i {
+    width: 65px;
+    height: 22px;
+  }
+}
+@media (max-width: 760px) and (max-height: 735px) {
+  .remScene {
+    padding: 16px 19px;
+    min-height: 140px;
+  }
+  .remEntry {
+    padding-top: 20px;
+  }
+  .remContent form {
+    margin-top: 15px;
+  }
+  .remContent .remControl + label {
+    margin-top: 12px;
+  }
+  .remContent .remSubmit {
+    margin-top: 17px;
+  }
+  .remContent .remHelp {
+    margin-top: 6px;
+  }
+}

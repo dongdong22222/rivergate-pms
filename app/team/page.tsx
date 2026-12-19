@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
 import HostDesk from "./HostDesk";
+import Login from "./rem/Login";
 import Planner from "./TeamPlanner";
 import Operations from "./Operations";
 import { operations, type Target, type Job } from "./dailyStats";
@@ -352,23 +353,11 @@ export default function Team() {
   }, [tab, target]);
   if (!state)
     return (
-      <main className="tm login">
-        <form
-          className="box"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void load(undefined, new FormData(e.currentTarget));
-          }}
-        >
-          <h2>RiverGate · Làm việc nhóm</h2>
-          <p>{busy ? "Đang kết nối…" : msg}</p>
-          <input required name="email" type="email" placeholder="Email" />
-          <input required name="pw" type="password" placeholder="Mật khẩu" />
-          <button className="go" disabled={busy}>
-            Đăng nhập
-          </button>
-        </form>
-      </main>
+      <Login
+        busy={busy}
+        message={msg}
+        onLogin={(form) => void load(undefined, form)}
+      />
     );
   const { me, board: b, rev } = state,
     admin = me.role === "admin",
@@ -427,11 +416,9 @@ export default function Team() {
             </svg>
           </button>
         )}
-        <strong>
-          <svg width="25" height="24" viewBox="0 0 25 24" fill="#60e4cd">
-            <path d="M1 20V9l6-3v14zm8 0V4l6-3v19zm8 0V7l6 3v10zM1 22h22v1H1z" />
-          </svg>
-          RIVERGATE
+        <strong className="remNavBrand" aria-label="REM · RiverGate">
+          <i aria-hidden="true" />
+          <small>RiverGate</small>
         </strong>
         {rev > 0 &&
           tabs.map(

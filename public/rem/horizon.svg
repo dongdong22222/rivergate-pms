@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 175" fill="none" stroke="#287e77" stroke-width="1.1" stroke-linejoin="round">
+<defs>
+<linearGradient id="a" x2="0" y2="100%"><stop stop-color="#fff"/><stop offset="95%" stop-color="#111"/></linearGradient>
+<mask id="b"><path fill="url(#a)" stroke="none" d="M0 0H800V175H0z"/></mask>
+<pattern id="w" width="6" height="7" patternUnits="userSpaceOnUse"><path d="M1 2h3" stroke-width=".8"/></pattern>
+<pattern id="s" width="10" height="5" patternUnits="userSpaceOnUse"><path d="M0 1h10" stroke-width=".6"/></pattern>
+</defs>
+<g mask="url(#b)">
+<path d="M0 159h800M0 165h127m8 0h17m41 0h266m24 0h31m22 0h79m17 0h168M20 170h28m21 0h201m153 0h109m20 0h168"/>
+<path d="M0 134h18v-15h12v-9h16v24h27v-29h27v24h13V86h8v-4h14v4h8v58m9 0v-33h18v13h7V99l23-5v43h28m20-9h20v11h23v-26h9v-8h11v8h5v25h24v9h20v-21h16v18h12v-25h13v19h9v-32h23v36h6v-13h11v-11h15v23h17v-10h15v19h7v-42h19v30h9v-23h16m41 8h13v10h10V92h18v38h7v-18h10v-8h9v8h6v22h16V87h31v47h13v-21h21v17h15v-29l13-4v29h14v-10h11v12h17"/>
+<path fill="url(#w)" d="M39 159v-22h10V84h22v62h7v13M112 127V86h31v57m33 0v-44l24-5v31m63 16V90h20v58m221-10v-30h19v28m155-7V87h31v42"/>
+<path d="M48 84h24l-4-6H53l-4 6m11-6v-9m-5 16v48m10-48v54m49-49h29m-30 26h30m-30 5h30M86 159v-35h22v6h13v29m-113 0v-21h24v21m96 0v-16h33v16m-25-17v-8h21v8m12 17v-14h14v-14h9v28"/>
+<path fill="url(#s)" d="M204 159q10-77 30-109l6-1q9 37 7 110Z"/>
+<path d="M234 50q-9 52-8 109m15-64-28-6q-12-4-3-5l32 2m-17 39h19m-8-73q-4 42-2 105m6-106q5 60 0 108m10 0v-19h30v19m6 0v-12h29v12m5 0v-20h22v20m4 0v-11h17v11m8 0v-16h38v16m8 0v-20h25v20m3 0v-10h23v10"/>
+<path fill="url(#s)" d="M551 159V83h6V61h7V45h8V28h6v36h6v12h7v25h5v58Z"/>
+<path d="M574 27V6m2 22V13m-18 52v94m6-112v111m6-113v114m8-98v98m6-83v83m6-58v58m-47-2v-26h5m50 27v-15h19v16m35 0v-23h18v23m20-72V77h8v10m19 72v-22h35v22m35 0v-25h13"/>
+<g stroke-width="1.6"><path d="M332 156q190-7 320-7t148 3M469 159l6-65 7 65m194 0 7-84 10 84"/></g>
+<path d="M388 154l87-60 67 56m-130 3 63-59 49 56m-90 2 41-58 32 56m-55 2 23-58 18 57m47-1 143-75 117 76m-230-1 113-75 88 75m-168-1 80-74 60 75m-113-1 53-74 37 75m-69-1 32-74 25 75"/>
+</g></svg>
