@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
 import { kinds } from "../schedule";
 import Planner from "./TeamPlanner";
 import Finance from "./Finance";
-import { pending, waiting } from "./ledger";
+import { waiting } from "./ledger";
 
 import Properties from "./Properties";
 import Dashboard from "./Dashboard";
@@ -254,6 +254,16 @@ export default function Team() {
     [order, O] = useState(""),
     [epoch, E] = useState(0);
   const lock = useRef(false);
+  const awaiting = useMemo(() => {
+    const sums = new Map<string, number>();
+    for (const receipt of state?.board.receipts || [])
+      if (waiting(receipt))
+        sums.set(
+          receipt.order,
+          (sums.get(receipt.order) || 0) + receipt.amount,
+        );
+    return sums;
+  }, [state?.board.receipts]);
   useEffect(() => {
     if (!msg.startsWith("Đã lưu ·") || stale) return;
     const id = window.setTimeout(() => M(""), 2500);
@@ -519,22 +529,29 @@ export default function Team() {
               rooms={b.rooms}
               orders={b.orders}
               hosts={b.hosts}
-              pendingFor={(id) => pending(b.receipts, id)}
+              pending={awaiting}
+              today={state.today}
               collect={(id) => {
                 O(id);
                 T("Thu tiền");
               }}
               commit={async (next) => {
-                if (b.orders.some((o) => !next.some((n) => n.id === o.id)))
+                const previous = new Map(b.orders.map((o) => [o.id, o]));
+                const keys = new Set(next.map((o) => o.id));
+                if (
+                  keys.size !== next.length ||
+                  b.orders.some((o) => !keys.has(o.id))
+                )
                   return false;
-                return send({
-                  op: "orders",
-                  orders: next.filter(
-                    (o) =>
-                      JSON.stringify(o) !==
-                      JSON.stringify(b.orders.find((x) => x.id === o.id)),
-                  ),
+                const changes = next.filter((o) => {
+                  const old = previous.get(o.id);
+                  return (
+                    old !== o &&
+                    (!old || JSON.stringify(old) !== JSON.stringify(o))
+                  );
                 });
+                if (!changes.length) return true;
+                return send({ op: "orders", orders: changes });
               }}
             />
           )}

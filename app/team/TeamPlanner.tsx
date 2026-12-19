@@ -1,5 +1,13 @@
 "use client";
-import { useState, useRef } from "react";
+import {
+  useCallback,
+  useState,
+  useRef,
+  useMemo,
+  useLayoutEffect,
+  useEffect,
+  type DragEvent,
+} from "react";
 import {
   type Unit,
   type Order,
@@ -8,23 +16,51 @@ import {
   add,
   nights,
   kinds,
-  stock,
   active,
   empty,
   validate,
   overlap,
 } from "../schedule";
 import "../planner.css";
-const cash = (v: number) => v.toLocaleString("vi-VN") + "đ";
-const date = (s: string) => s.slice(8) + "/" + s.slice(5, 7);
-const statuses = [
-  "Chưa xác nhận",
-  "Đã xác nhận",
-  "Đã check-in",
-  "Đã check-out",
-  "Cần xử lý",
-  "Đã hủy",
-];
+import {
+  indexSchedule,
+  inventory,
+  Lanes,
+  weekday,
+  date,
+  cash,
+  norm,
+  statuses,
+  categories,
+} from "./CalendarGrid";
+import "./timeline.css";
+const sizes = [7, 14, 31];
+function settings() {
+  const defaults = {
+    count: typeof window !== "undefined" && window.innerWidth <= 850 ? 7 : 14,
+    width: 0,
+    dense: true,
+    details: false,
+  };
+  try {
+    const v = JSON.parse(localStorage.getItem("rvg.calendar.v17b") || "{}");
+    return {
+      count: sizes.includes(v.count) ? Number(v.count) : defaults.count,
+      width:
+        Number.isInteger(v.width) && v.width >= 28 && v.width <= 480
+          ? Number(v.width)
+          : 0,
+      dense: v.dense !== false,
+      details: v.details === true,
+    };
+  } catch {
+    return defaults;
+  }
+}
+const weekFormat = new Intl.DateTimeFormat("vi-VN", {
+  weekday: "short",
+  timeZone: "UTC",
+});
 const sources = [
   "Booking",
   "Agoda",
@@ -39,7 +75,8 @@ const sources = [
 export default function Planner({
   can,
   admin,
-  pendingFor,
+  pending,
+  today,
   collect,
   rooms,
   hosts,
@@ -48,26 +85,54 @@ export default function Planner({
 }: {
   can: (k: string) => boolean;
   admin: boolean;
-  pendingFor: (id: string) => number;
+  pending: Map<string, number>;
+  today: string;
   collect: (id: string) => void;
   rooms: Unit[];
   hosts: { id: string; name: string }[];
   orders: Order[];
   commit: (o: Order[]) => Promise<boolean>;
 }) {
-  const [details, setDetails] = useState(false),
-    [dense, setDense] = useState(true),
-    [hide, setHide] = useState(
-      () => typeof window !== "undefined" && window.innerWidth <= 850,
-    );
-  const today = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date());
-  const board = useRef<HTMLDivElement>(null);
+  const [initial] = useState(settings);
+  const [countDays, span] = useState(initial.count),
+    [width, Z] = useState(initial.width),
+    [dense, setDense] = useState(initial.dense),
+    [details, setDetails] = useState(initial.details);
+  const [hide, setHide] = useState(
+    () => typeof window !== "undefined" && window.innerWidth <= 850,
+  );
+  const [viewport, measure] = useState(0);
+  const board = useRef<HTMLDivElement>(null),
+    hint = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const [legend, help] = useState(false);
+  const pendingFor = (id: string) => pending.get(id) || 0;
+  useLayoutEffect(() => {
+    const root = board.current;
+    if (!root) return;
+    const resize = () => measure(root.clientWidth);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "rvg.calendar.v17b",
+        JSON.stringify({ count: countDays, width, dense, details }),
+      );
+    } catch {}
+  }, [width, countDays, dense, details]);
+  const label = viewport < 580 ? 74 : viewport < 960 ? 91 : 110;
+  const fit = Math.max(
+    viewport < 580 ? (countDays === 7 ? 33 : 44) : 28,
+    Math.floor(((viewport - label - 1) / countDays) * 64) / 64,
+  );
+  const zoom = width || fit;
   const [focus, selectDay] = useState(today),
     [kind, choose] = useState(""),
     [start, move] = useState(today),
-    [zoom, Z] = useState(80),
     [wide, W] = useState(false),
     [q, Q] = useState(""),
     [fold, F] = useState<string[]>([]);
@@ -78,56 +143,129 @@ export default function Planner({
     [tab, T] = useState("Chờ xếp");
   const [until, D] = useState(add(today, 1));
   const setStart = (d: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "1900-01-01" || d > "2199-12-31")
+      return;
     move(d);
     selectDay(d);
     D(add(d, 1));
     if (board.current) board.current.scrollLeft = 0;
   };
-  const weekday = (d: string) =>
-    ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][new Date(d).getUTCDay()];
+  const days = useMemo(
+    () => Array.from({ length: countDays }, (_, i) => add(start, i)),
+    [countDays, start],
+  );
+  const end = add(start, countDays);
+  const data = useMemo(
+    () => indexSchedule(rooms, orders, hosts),
+    [rooms, orders, hosts],
+  );
+  const availability = useMemo(
+    () => inventory(data, start, countDays),
+    [data, start, countDays],
+  );
+  const { pool, all } = data;
+  const room = (id: string) => data.units.get(id);
+  const host = (r?: Unit) => data.partners.get(r?.hostId || "") || "";
+  const term = norm(q);
+  const scoped = useMemo(
+    () =>
+      data.all.filter(
+        ({ s, b }) =>
+          (!kind ||
+            (kind === "Căn Host"
+              ? data.units.get(s.room)?.kind === "external"
+              : s.type === kind)) &&
+          (!term || data.text.get(b.id)?.includes(term)),
+      ),
+    [data, kind, term],
+  );
+  const stats = useMemo(() => {
+    const waiting = new Set<string>();
+    let debt = 0,
+      arrivals = 0,
+      exits = 0;
+    for (const { s, b } of scoped) {
+      if (!s.room) waiting.add(b.id);
+      if (s.start === focus) arrivals++;
+      if (s.end === focus) exits++;
+      if (s.cost) debt += s.cost - s.sent;
+    }
+    return { waiting: waiting.size, debt, arrivals, exits };
+  }, [focus, scoped]);
+  const open = useCallback((b: Order) => {
+    if (hint.current) hint.current.hidden = true;
+    X("");
+    E(b);
+  }, []);
   const tone = (d: string) =>
     [
       d === today ? "now" : "",
       d === focus ? "picked" : "",
       ["T7", "CN"].includes(weekday(d)) ? "weekend" : "",
     ].join(" ");
-  const days = Array.from({ length: 31 }, (_, i) => add(start, i));
-  const availability = days.map((d) => stock(orders, rooms, d));
-  const room = (id: string) => rooms.find((r) => r.id === id);
-  const host = (r?: Unit) => hosts.find((h) => h.id === r?.hostId)?.name || "";
-  const pool = rooms.filter((r) => r.active && !r.maintenance);
-  const all = orders
-    .filter(active)
-    .flatMap((b) => b.stays.map((s) => ({ b, s })));
-  const norm = (v: string) =>
-    v
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/đ/g, "d")
-      .replace(/\s/g, "");
-  const fits = (s: Stay) =>
-    !kind ||
-    (kind === "Căn Host" ? room(s.room)?.kind === "external" : s.type === kind);
-  const match = (b: Order) =>
-    norm(
-      [
-        b.name,
-        b.id,
-        b.phone,
-        b.source,
-        ...b.stays.map((s) => room(s.room)?.code),
-      ].join(" "),
-    ).includes(norm(q));
-  const waiting = all.filter(({ b, s }) => !s.room && match(b) && fits(s));
-  const outside = all.filter(
-    ({ b, s }) => room(s.room)?.kind === "external" && fits(s) && match(b),
-  );
-  const debt = outside.reduce((n, { s }) => n + s.cost - s.sent, 0);
-  const open = (b: Order) => {
-    X("");
-    E(b);
-  };
+  function resize(n: number) {
+    span(n);
+    Z(0);
+    if (nights(start, focus) >= n) move(focus);
+    if (board.current) board.current.scrollLeft = 0;
+  }
+  const centerDay = useRef<number | null>(null);
+  function zoomTo(next: number) {
+    const target = board.current;
+    if (next === width) return;
+    if (target) {
+      const i = days.indexOf(focus),
+        relative = (i + 0.5) * zoom - target.scrollLeft;
+      centerDay.current =
+        relative >= 0 && relative < viewport - label
+          ? i + 0.5
+          : (target.scrollLeft + (viewport - label) / 2) / zoom;
+    }
+    Z(next);
+  }
+  useLayoutEffect(() => {
+    if (centerDay.current !== null && board.current) {
+      board.current.scrollLeft = Math.max(
+        0,
+        centerDay.current * zoom - (viewport - label) / 2,
+      );
+      centerDay.current = null;
+    }
+  }, [zoom, width, viewport, label]);
+  useEffect(() => {
+    function hotkey(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.isComposing
+      )
+        return;
+      if (edit) return;
+      if (e.key === "Escape") {
+        if (quick) K(null);
+        else if (legend) help(false);
+        else if (wide) W(false);
+        else if (q) Q("");
+        else setHide(true);
+        return;
+      }
+      if (
+        quick ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest("input,textarea,select,[contenteditable]"))
+      )
+        return;
+      if (e.key === "/") {
+        e.preventDefault();
+        search.current?.focus();
+        search.current?.select();
+      }
+    }
+    window.addEventListener("keydown", hotkey);
+    return () => window.removeEventListener("keydown", hotkey);
+  }, [edit, quick, legend, wide, q]);
   function create() {
     const s = {
       line: 1,
@@ -182,12 +320,15 @@ export default function Planner({
     X("");
   }
   function drop(id: string, target: Unit) {
-    const a = all.find((x) => x.s.id === id);
+    const a = data.byStay.get(id);
+    if (!can("assign")) return;
     if (!a || a.s.room === target.id) return;
     const { b, s } = a;
     if (b.locked || s.sent) return X("Đơn đã khóa hoặc đã trả Host.");
     if (target.type !== s.type) return X("Hãy chọn đúng loại căn.");
-    const hits = all.filter((x) => x.s.room === target.id && overlap(s, x.s));
+    const hits = (data.byRoom.get(target.id) || []).filter((x) =>
+      overlap(s, x.s),
+    );
     const hit = hits[0];
     if (
       hit &&
@@ -218,19 +359,23 @@ export default function Planner({
     )
       return;
     apply(
-      orders.map((o) => ({
-        ...o,
-        stays: o.stays.map((t) =>
-          t.id === id
-            ? { ...t, room: target.id }
-            : t.id === hit?.s.id
-              ? { ...t, room: s.room }
-              : t,
-        ),
-      })),
+      orders.map((o) =>
+        o !== b && o !== hit?.b
+          ? o
+          : {
+              ...o,
+              stays: o.stays.map((t) =>
+                t.id === id
+                  ? { ...t, room: target.id }
+                  : t.id === hit?.s.id
+                    ? { ...t, room: s.room }
+                    : t,
+              ),
+            },
+      ),
     );
   }
-  const original = orders.find((o) => o.id === edit?.id);
+  const original = edit ? orders.find((o) => o.id === edit.id) : undefined;
   const blocked = !!original?.locked && !!edit?.locked;
   function amend(p: Partial<Order>) {
     if (edit) E({ ...edit, ...p });
@@ -264,9 +409,6 @@ export default function Planner({
       ),
     });
   }
-  const scoped = all.filter(({ s, b }) => fits(s) && match(b));
-  const count = (field: "start" | "end") =>
-    scoped.filter((x) => x.s[field] === focus).length;
   const filters = [
     "Chờ xếp",
     "Tất cả",
@@ -276,69 +418,202 @@ export default function Planner({
     "Nợ Host",
     "Tìm căn trống",
   ];
-  const shown = scoped.filter(
-    ({ b, s }) =>
-      match(b) &&
-      (tab === "Chờ xếp"
-        ? !s.room
-        : tab === "Khách đến"
-          ? s.start === focus
-          : tab === "Khách đi"
-            ? s.end === focus
-            : tab === "Còn thu"
-              ? b.paid < b.gross
-              : tab === "Nợ Host"
-                ? s.cost > s.sent
-                : true),
-  );
   const [expanded, toggleDay] = useState<Record<string, boolean>>({});
-  const groupsByDay = new Map<string, typeof shown>();
-  for (const item of shown) {
-    const key = tab === "Khách đi" ? item.s.end : item.s.start;
-    const group = groupsByDay.get(key) ?? [];
-    group.push(item);
-    groupsByDay.set(key, group);
-  }
-  const dates = [...groupsByDay.keys()].sort();
-  const categories = [...kinds, "Căn Host"];
-  const groups = categories.filter(
-    (g) => !kind || kind === g || g === "Căn Host",
+  const [limit, more] = useState(60);
+  const tray = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (tray.current) tray.current.scrollTop = 0;
+  }, [tab, term, kind, focus]);
+  const panel = !hide && (tab !== "Chờ xếp" || stats.waiting > 0);
+  const { groupsByDay, dates } = useMemo(() => {
+    const groupsByDay = new Map<string, typeof scoped>();
+    if (panel && tab !== "Tìm căn trống")
+      for (const item of scoped) {
+        const { b, s } = item;
+        if (
+          (tab === "Chờ xếp" && s.room) ||
+          (tab === "Khách đến" && s.start !== focus) ||
+          (tab === "Khách đi" && s.end !== focus) ||
+          (tab === "Còn thu" && b.paid >= b.gross) ||
+          (tab === "Nợ Host" && s.cost <= s.sent)
+        )
+          continue;
+        const key = tab === "Khách đi" ? s.end : s.start;
+        if (!groupsByDay.has(key)) groupsByDay.set(key, []);
+        groupsByDay.get(key)!.push(item);
+      }
+    const dates = [...groupsByDay.keys()].sort();
+    return { groupsByDay, dates };
+  }, [panel, tab, focus, scoped]);
+  const nearest = dates.find((d) => d >= focus) ?? dates.at(-1);
+  const ordered = useMemo(() => {
+    const index = nearest ? dates.indexOf(nearest) : 0;
+    return index > 0 && dates.length > 15
+      ? [...dates.slice(index), ...dates.slice(0, index).reverse()]
+      : dates;
+  }, [dates, nearest]);
+  const available = useMemo(
+    () =>
+      !panel || tab !== "Tìm căn trống"
+        ? []
+        : data.pool.filter(
+            (r) =>
+              r.kind === "internal" &&
+              (!kind || kind === r.type) &&
+              norm(r.code).includes(term) &&
+              !data.byRoom
+                .get(r.id)
+                ?.some(({ s }) => s.start < until && focus < s.end),
+          ),
+    [data, panel, tab, kind, term, until, focus],
   );
-  const selected = (r: Unit) =>
-    !kind || (kind === "Căn Host" ? r.kind === "external" : r.type === kind);
-  const available = pool
-    .filter(
-      (r) =>
-        r.kind === "internal" &&
-        selected(r) &&
-        norm(r.code).includes(norm(q)) &&
-        !all.some(
-          ({ s }) => s.room === r.id && s.start < until && focus < s.end,
-        ),
-    )
-    .sort((a, b) => a.code.localeCompare(b.code, "vi", { numeric: true }));
-  const locate = (id: string) => {
-    const g = room(id)?.type;
+  const locate = (id: string, d = focus) => {
+    const unit = room(id);
+    const g = unit?.kind === "external" ? "Căn Host" : unit?.type;
     F(fold.filter((x) => x !== g));
+    const next = d < start || d >= end ? d : start;
+    if (next !== start) setStart(d);
+    else {
+      selectDay(d);
+      if (d !== focus) D(add(d, 1));
+    }
+    if (window.innerWidth <= 850) setHide(true);
     requestAnimationFrame(() => {
-      const el = document.getElementById("unit-" + id);
-      if (el && board.current) {
-        board.current.scrollTop +=
+      const root = board.current,
+        el = document.getElementById("unit-" + id);
+      if (!root) return;
+      root.scrollLeft = Math.max(
+        0,
+        nights(next, d) * zoom - (root.clientWidth - label - zoom) / 2,
+      );
+      if (el) {
+        root.scrollTop +=
           el.getBoundingClientRect().top -
-          board.current.getBoundingClientRect().top -
-          board.current.clientHeight / 2;
-        board.current.scrollLeft = days.indexOf(focus) * zoom;
+          root.getBoundingClientRect().top -
+          root.clientHeight / 2;
         el.focus({ preventScroll: true });
       }
     });
-    if (window.innerWidth < 850) setHide(true);
   };
-
-  const grid = { gridTemplateColumns: "116px repeat(31," + zoom + "px)" };
+  const grid = {
+    gridTemplateColumns: label + "px repeat(" + countDays + "," + zoom + "px)",
+  };
+  const dropTarget = useRef<HTMLElement | null>(null);
+  function clearTarget() {
+    dropTarget.current?.removeAttribute("data-hover");
+    dropTarget.current = null;
+  }
+  function onTarget(e: DragEvent<HTMLDivElement>) {
+    const el = (e.target as HTMLElement).closest<HTMLElement>(".unit");
+    if (el !== dropTarget.current) {
+      clearTarget();
+      if (el) {
+        dropTarget.current = el;
+        el.dataset.hover = "1";
+      }
+    }
+    if (el) e.preventDefault();
+  }
+  function place(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    clearTarget();
+    if (!can("assign")) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>(".unit");
+    const target = room(el?.dataset.room || "");
+    if (!target || !el) return;
+    const id = e.dataTransfer.getData("text/plain");
+    if (!id.startsWith("end:")) return drop(id, target);
+    const a = data.byStay.get(id.slice(4));
+    if (!a || a.b.locked || a.s.sent || a.s.room !== target.id) return;
+    const day = Math.round(
+      (e.clientX - el.getBoundingClientRect().left - label) / zoom,
+    );
+    if (day <= 0) return X("Kéo điểm cuối vào vùng ngày trên lịch.");
+    const until = add(start, Math.min(countDays, day));
+    if (until <= a.s.start) return X("Ngày đi phải sau ngày đến.");
+    if (until === a.s.end) return;
+    open({
+      ...a.b,
+      stays: a.b.stays.map((t) => (t === a.s ? { ...t, end: until } : t)),
+    });
+  }
+  const hideHint = () => {
+    if (hint.current) hint.current.hidden = true;
+  };
+  function peek(el: HTMLElement) {
+    const tip = hint.current;
+    if (!tip || !window.matchMedia("(hover: hover)").matches) return;
+    const item = data.byStay.get(el.dataset.stay || "");
+    if (!item) return;
+    const { b, s } = item;
+    tip.textContent = [
+      b.name + "  ·  " + b.id,
+      room(s.room)?.code +
+        "  ·  " +
+        b.status +
+        "  ·  " +
+        (b.printed ? "Đã in" : "Chưa in"),
+      date(s.start) +
+        " → " +
+        date(s.end) +
+        "  ·  " +
+        nights(s.start, s.end) +
+        " đêm" +
+        (b.arrival ? "  ·  " + b.arrival : ""),
+      b.source +
+        "  ·  " +
+        cash(b.gross) +
+        "  ·  " +
+        (b.gross > b.paid ? "Còn " + cash(b.gross - b.paid) : "Đã đủ"),
+      pendingFor(b.id) ? "Chờ duyệt " + cash(pendingFor(b.id)) : "",
+      b.note,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    tip.hidden = false;
+    const rect = el.getBoundingClientRect();
+    tip.style.left =
+      Math.max(
+        8,
+        Math.min(
+          window.innerWidth - tip.offsetWidth - 10,
+          Math.max(label + 10, rect.left),
+        ),
+      ) + "px";
+    tip.style.top =
+      (rect.bottom + tip.offsetHeight + 12 < window.innerHeight
+        ? rect.bottom + 7
+        : Math.max(4, rect.top - tip.offsetHeight - 7)) + "px";
+  }
+  const restore = (
+    <button
+      className="undoBtn"
+      disabled={!undo.length || undo[undo.length - 1].length !== orders.length}
+      onClick={async () => {
+        if (await commit(undo[undo.length - 1])) {
+          U(undo.slice(0, -1));
+          X("");
+        }
+      }}
+    >
+      ↶ Hoàn tác
+    </button>
+  );
+  const helpButton = (
+    <button
+      className="calHelp"
+      aria-expanded={legend}
+      aria-label="Chú thích và phím tắt"
+      title="Chú thích và phím tắt"
+      onClick={() => help(!legend)}
+    >
+      ?
+    </button>
+  );
   return (
     <div
       className={
-        "rg " +
+        "rg cal17 " +
         (dense ? "dense " : "") +
         (details ? "" : "summary ") +
         (wide ? "max" : "")
@@ -347,65 +622,147 @@ export default function Planner({
       <div className="strip">
         <div className="tools">
           <button
-            className="primary"
+            className="primary newOrder"
             disabled={!can("booking")}
             onClick={create}
           >
             ＋ Booking
           </button>
-          <button onClick={() => setStart(add(start, -7))}>‹ 7 ngày</button>
-          <button onClick={() => setStart(today)}>Hôm nay</button>
-          <input
-            type="date"
-            aria-label="Đầu lịch"
-            value={start}
-            onChange={(e) => {
-              if (e.target.value) setStart(e.target.value);
-            }}
-          />
-          <button onClick={() => setStart(add(start, 7))}>7 ngày ›</button>
-          <input
-            type="search"
-            aria-label="Tìm đơn"
-            placeholder={
-              !hide && tab === "Tìm căn trống"
-                ? "Lọc mã căn trống"
-                : "Tên, mã đơn, căn, SĐT"
-            }
-            value={q}
-            onChange={(e) => {
-              Q(e.target.value);
-              if (e.target.value && (hide || tab !== "Tìm căn trống")) {
-                T("Tất cả");
-                setHide(false);
+          <div className="periodGroup" aria-label="Số ngày hiển thị">
+            {sizes.map((n) => (
+              <button
+                key={n}
+                aria-pressed={countDays === n}
+                onClick={() => resize(n)}
+              >
+                {n} ngày
+              </button>
+            ))}
+          </div>
+          <div className="navBlock">
+            <div className="calNav">
+              <button
+                aria-label="Kỳ trước"
+                title={"Lùi " + countDays + " ngày"}
+                onClick={() => setStart(add(start, -countDays))}
+              >
+                ‹
+              </button>
+              <button onClick={() => setStart(today)}>Hôm nay</button>
+              <input
+                type="date"
+                min="1900-01-01"
+                max="2199-12-31"
+                aria-label="Đầu lịch"
+                value={start}
+                onChange={(e) => {
+                  if (e.target.value) setStart(e.target.value);
+                }}
+              />
+              <button
+                aria-label="Kỳ sau"
+                title={"Tiến " + countDays + " ngày"}
+                onClick={() => setStart(add(start, countDays))}
+              >
+                ›
+              </button>
+            </div>
+            <div className="calZoom">
+              <button
+                aria-label="Thu nhỏ cột ngày"
+                title="Thu nhỏ cột ngày"
+                disabled={zoom <= 28}
+                onClick={() => zoomTo(Math.max(28, Math.round(zoom / 1.25)))}
+              >
+                −
+              </button>
+              <button
+                title="Vừa chiều ngang"
+                aria-label="Vừa chiều ngang"
+                onClick={() => zoomTo(0)}
+              >
+                {width ? width + "px" : "Tự vừa"}
+              </button>
+              <button
+                aria-label="Phóng to cột ngày"
+                title="Phóng to cột ngày"
+                disabled={zoom >= 480}
+                onClick={() => zoomTo(Math.min(480, Math.round(zoom * 1.25)))}
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className={"calSearch" + (q ? " hasText" : "")}>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="5.7" />
+              <path d="M12 12l5.5 5.5" />
+            </svg>
+            <input
+              ref={search}
+              type="search"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  Q("");
+                  e.currentTarget.blur();
+                  setHide(true);
+                }
+              }}
+              title="Nhấn / để tìm nhanh"
+              aria-label="Tìm đơn"
+              placeholder={
+                !hide && tab === "Tìm căn trống"
+                  ? "Lọc mã căn trống"
+                  : "Tên, mã đơn, căn, SĐT"
               }
-            }}
-          />
-          <button onClick={() => Z(zoom === 80 ? 112 : zoom === 112 ? 48 : 80)}>
-            Zoom {zoom}px
-          </button>
+              value={q}
+              onChange={(e) => {
+                Q(e.target.value);
+                more(60);
+                if (e.target.value && (hide || tab !== "Tìm căn trống")) {
+                  T("Tất cả");
+                  setHide(false);
+                }
+              }}
+            />
+            {!q && <kbd>/</kbd>}
+          </div>
+          {restore}
           <button
-            disabled={
-              !undo.length || undo[undo.length - 1].length !== orders.length
-            }
-            onClick={async () => {
-              if (await commit(undo[undo.length - 1])) {
-                U(undo.slice(0, -1));
-                X("");
-              }
-            }}
+            className="screenBtn"
+            onClick={() => W(!wide)}
+            title={wide ? "Thu nhỏ (Esc)" : "Toàn màn hình"}
+            aria-label={wide ? "Thu nhỏ" : "Toàn màn hình"}
           >
-            ↶ Hoàn tác
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            >
+              <path
+                d={
+                  wide
+                    ? "M7 2v5H2M13 2v5h5M7 18v-5H2M13 18v-5h5"
+                    : "M2 7V2h5M13 2h5v5M2 13v5h5M13 18h5v-5"
+                }
+              />
+            </svg>
           </button>
-          <button onClick={() => W(!wide)}>
-            {wide ? "Thu nhỏ" : "Toàn màn hình"}
-          </button>
-          <button onClick={() => setDetails(!details)}>
-            {details ? "Gọn tồn" : "Tồn từng loại"}
-          </button>
-          <button onClick={() => setDense(!dense)}>
-            {dense ? "Dòng rộng" : "Dòng gọn"}
-          </button>
+          {helpButton}
         </div>
         <div className="tools filters">
           <select
@@ -438,13 +795,10 @@ export default function Planner({
             .map((t) => (
               <button
                 key={t}
-                className={t === tab && !hide ? "primary" : ""}
+                className={t === tab && panel ? "primary" : ""}
                 onClick={() => {
-                  setHide(
-                    t === tab &&
-                      !hide &&
-                      (t !== "Chờ xếp" || waiting.length > 0),
-                  );
+                  setHide(t === tab && panel);
+                  more(60);
                   if (t === "Tìm căn trống") {
                     Q("");
                     if (kind === "Căn Host") choose("");
@@ -454,21 +808,53 @@ export default function Planner({
               >
                 {t}
                 {t === "Khách đến"
-                  ? " · " + count("start")
+                  ? " · " + stats.arrivals
                   : t === "Khách đi"
-                    ? " · " + count("end")
+                    ? " · " + stats.exits
                     : t === "Chờ xếp"
-                      ? " · " + new Set(waiting.map((x) => x.b.id)).size
+                      ? " · " + stats.waiting
                       : t === "Nợ Host"
-                        ? " · " + cash(debt)
+                        ? " · " + cash(stats.debt)
                         : ""}
               </button>
             ))}
+          <div className="calExtras">
+            {restore}
+            {helpButton}
+            <button onClick={() => setDetails(!details)} aria-pressed={details}>
+              {details ? "Gọn tồn" : "Tồn từng loại"}
+            </button>
+            <button onClick={() => setDense(!dense)}>
+              {dense ? "Dòng rộng" : "Dòng gọn"}
+            </button>
+          </div>
         </div>
       </div>
-      {!edit && error && <p role="alert">{error}</p>}
-      <div className="workspace">
-        {!hide && (tab !== "Chờ xếp" || waiting.length > 0) && (
+      {legend && (
+        <div className="calLegend">
+          {statuses
+            .slice(0, 5)
+            .concat("Căn Host")
+            .map((t, i) => (
+              <span key={t} data-state={i === 5 ? "host" : i}>
+                {t}
+              </span>
+            ))}
+          <small>Chấm cam còn thu · Chấm xanh đã đủ · Tồn âm màu tím</small>
+          <small>
+            Nhấn / để tìm. Kéo thẻ sang căn khác để đổi căn, kéo mép phải để đổi
+            ngày đi. Nhấp phải để mở thao tác nhanh.
+          </small>
+        </div>
+      )}
+      {!edit && error && (
+        <p role="alert">
+          {error}
+          <button onClick={() => X("")}>Đóng</button>
+        </p>
+      )}
+      <div className="workspace" onDragEnd={clearTarget}>
+        {panel && (
           <aside className={"queue " + (tab === "Chờ xếp" ? "initial" : "")}>
             <div className="qhead">
               <strong>
@@ -481,7 +867,7 @@ export default function Planner({
                 ×
               </button>
             </div>
-            <div className="tray">
+            <div className="tray" ref={tray}>
               {tab === "Tìm căn trống" ? (
                 <>
                   <label>
@@ -531,13 +917,13 @@ export default function Planner({
                 </>
               ) : (
                 <>
-                  {!shown.length && "Không có chặng phù hợp."}
-                  {dates.map((d) => {
+                  {!dates.length && (
+                    <p className="queueEmpty">Không có chặng phù hợp.</p>
+                  )}
+                  {ordered.slice(0, limit).map((d) => {
                     const list = groupsByDay.get(d)!;
                     const key = tab + d;
-                    const expandedDay =
-                      expanded[key] ??
-                      d === (dates.includes(today) ? today : dates[0]);
+                    const expandedDay = expanded[key] ?? d === nearest;
                     const count = new Set(list.map((x) => x.b.id)).size;
                     return (
                       <div className="qday" key={key}>
@@ -551,336 +937,270 @@ export default function Planner({
                           <strong>
                             {d === today
                               ? "Hôm nay"
-                              : new Intl.DateTimeFormat("vi-VN", {
-                                  weekday: "short",
-                                  timeZone: "UTC",
-                                }).format(new Date(d))}{" "}
+                              : weekFormat.format(new Date(d))}{" "}
                             · {date(d)}/{d.slice(2, 4)}
                           </strong>
                           <small>{count} đơn</small>
                           {expandedDay ? "⌃" : "⌄"}
                         </button>
                         {expandedDay &&
-                          list
+                          [...list]
                             .sort((a, b) =>
                               (a.b.arrival || "99").localeCompare(
                                 b.b.arrival || "99",
                               ),
                             )
                             .map(({ b, s }) => (
-                              <button
-                                className="qcard"
-                                key={s.id}
-                                draggable={!b.locked && can("assign")}
-                                onDragStart={(e) =>
-                                  e.dataTransfer.setData("text/plain", s.id)
-                                }
-                                onClick={() => open(b)}
-                              >
-                                <div>
-                                  <strong>{b.name}</strong>
-                                  <small>{b.arrival || "—"}</small>
-                                </div>
-                                <div>
-                                  <span>
-                                    {s.type} · #{s.line}
-                                  </span>
-                                  <small>
-                                    {room(s.room)?.code || "Chờ xếp"}
-                                  </small>
-                                </div>
-                                <div>
-                                  {date(s.start)} → {date(s.end)} ·{" "}
-                                  {nights(s.start, s.end)} đêm
-                                </div>
-                                <div>
-                                  {b.source} · {b.id}
-                                  {b.locked ? " · Đã khóa" : ""}
-                                </div>
-                                {can("settle") && s.cost > 0 && (
+                              <div className="qwrap" key={s.id}>
+                                <button
+                                  className="qcard"
+                                  draggable={
+                                    !b.locked && !s.sent && can("assign")
+                                  }
+                                  onDragStart={(e) =>
+                                    e.dataTransfer.setData("text/plain", s.id)
+                                  }
+                                  onClick={() => open(b)}
+                                >
                                   <div>
-                                    {host(room(s.room))} · Nợ{" "}
-                                    {cash(s.cost - s.sent)}
+                                    <strong>{b.name}</strong>
+                                    <small>{b.arrival || "—"}</small>
                                   </div>
-                                )}
-                                {tab === "Còn thu" && (
                                   <div>
-                                    Còn thu cả đơn {cash(b.gross - b.paid)}
+                                    <span>
+                                      {s.type} · #{s.line}
+                                    </span>
+                                    <small>
+                                      {room(s.room)?.code || "Chờ xếp"}
+                                    </small>
                                   </div>
-                                )}
-                              </button>
+                                  <div>
+                                    {date(s.start)} → {date(s.end)} ·{" "}
+                                    {nights(s.start, s.end)} đêm
+                                  </div>
+                                  <div>
+                                    {b.source} · {b.id}
+                                    {b.locked ? " · Đã khóa" : ""}
+                                  </div>
+                                  {can("settle") && s.cost > 0 && (
+                                    <div>
+                                      {host(room(s.room))} · Nợ{" "}
+                                      {cash(s.cost - s.sent)}
+                                    </div>
+                                  )}
+                                  {tab === "Còn thu" && (
+                                    <div>
+                                      Còn thu cả đơn {cash(b.gross - b.paid)}
+                                    </div>
+                                  )}
+                                </button>
+                                <button
+                                  className="jump"
+                                  aria-label={
+                                    "Tới lịch " + b.name + " " + s.start
+                                  }
+                                  title="Tới vị trí trên lịch"
+                                  onClick={() => {
+                                    if (s.room) locate(s.room, s.start);
+                                    else {
+                                      setStart(s.start);
+                                      choose(s.type);
+                                      F([]);
+                                      if (board.current)
+                                        board.current.scrollTop = 0;
+                                      if (window.innerWidth <= 850)
+                                        setHide(true);
+                                    }
+                                  }}
+                                >
+                                  <svg
+                                    viewBox="0 0 16 16"
+                                    width="15"
+                                    height="15"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.6"
+                                    strokeLinecap="round"
+                                  >
+                                    <path d="M4 12L12 4M4 4H12V12" />
+                                  </svg>
+                                </button>
+                              </div>
                             ))}
                       </div>
                     );
                   })}
+                  {ordered.length > limit && (
+                    <button
+                      className="moreDays"
+                      onClick={() => more((x) => x + 60)}
+                    >
+                      Xem thêm ngày
+                    </button>
+                  )}
                 </>
               )}
             </div>
           </aside>
         )}
-        <div className="board" ref={board}>
-          <div className="sticky top-0 z-30">
-            {["Ngày", ...kinds, "Tổng trống"].map((name, i) => (
-              <div
-                className={"line " + (i ? "" : "dates")}
-                style={grid}
-                key={name}
-              >
-                <b>
-                  {i === 5 && !details && kinds.includes(kind)
-                    ? "Trống · " + kind
-                    : name}
-                </b>
-                {days.map((d, j) => {
-                  const n =
-                    i === 5 && !details && kinds.includes(kind)
-                      ? availability[j][kinds.indexOf(kind)]
-                      : i === 5
-                        ? availability[j].reduce((x, y) => x + y, 0)
-                        : availability[j][i - 1];
-                  return (
-                    <div
-                      key={d}
+        <div
+          className="board"
+          ref={board}
+          onScroll={hideHint}
+          onDragOver={onTarget}
+          onDragLeave={(e) => {
+            if (!(
+              e.relatedTarget instanceof Node &&
+              e.currentTarget.contains(e.relatedTarget)
+            ))
+              clearTarget();
+          }}
+          onDrop={place}
+          onPointerOver={(e) => {
+            const bar = (e.target as HTMLElement).closest<HTMLElement>(".bar");
+            if (!bar) hideHint();
+            else if (!(
+              e.relatedTarget instanceof Node && bar.contains(e.relatedTarget)
+            ))
+              peek(bar);
+          }}
+          onPointerLeave={hideHint}
+          onPointerDown={hideHint}
+          onDragStart={hideHint}
+        >
+          <div
+            className={"calCanvas " + (zoom < 55 ? "narrow" : "")}
+            style={{ width: label + days.length * zoom }}
+          >
+            <div aria-hidden="true" className="calColumns" style={grid}>
+              <div />
+              {days.map((d) => (
+                <i key={d} className={tone(d)} />
+              ))}
+            </div>
+            <div className="dateHead">
+              {["Ngày", ...kinds, "Tổng trống"].map((name, i) =>
+                !details && i > 0 && i < 5 ? null : (
+                  <div
+                    className={"line " + (i ? "" : "dates")}
+                    style={grid}
+                    key={name}
+                  >
+                    <b
                       title={
-                        i === 5
-                          ? kinds
-                              .map((k, m) => k + " " + availability[j][m])
-                              .join(" · ")
-                          : undefined
-                      }
-                      className={tone(d)}
-                      style={
-                        i
-                          ? {
-                              background:
-                                n < 0
-                                  ? "#ead5ff"
-                                  : n === 0
-                                    ? "#fee2e2"
-                                    : n < 3
-                                      ? "#fff1ce"
-                                      : "#ddf8ef",
-                              fontWeight: i === 5 ? 700 : 500,
-                            }
-                          : {}
+                        i === 0
+                          ? date(start) + " – " + date(days.at(-1)!)
+                          : name
                       }
                     >
-                      {i ? (
-                        n
+                      {i === 0 ? (
+                        <span className="calMonth">
+                          {start.slice(5, 7) !== days.at(-1)!.slice(5, 7)
+                            ? "T" +
+                              start.slice(5, 7) +
+                              " – T" +
+                              days.at(-1)!.slice(5, 7)
+                            : "T" +
+                              start.slice(5, 7) +
+                              " / " +
+                              start.slice(0, 4)}
+                        </span>
+                      ) : i === 5 && !details && kinds.includes(kind) ? (
+                        "Trống · " + kind
                       ) : (
-                        <button
-                          aria-label={"Xem ngày " + d}
-                          aria-pressed={focus === d}
-                          onClick={() => {
-                            selectDay(d);
-                            D(add(d, 1));
-                            T("Khách đến");
-                            setHide(false);
-                          }}
-                        >
-                          <span>{weekday(d)}</span> {date(d)}
-                        </button>
+                        name
                       )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          {groups.map((g) => {
-            const rs = pool
-              .filter(selected)
-              .filter((r) =>
-                g === "Căn Host"
-                  ? r.kind === "external"
-                  : r.type === g && r.kind === "internal",
-              )
-              .sort((a, b) =>
-                a.code.localeCompare(b.code, "vi", { numeric: true }),
-              );
-            if (!rs.length) return null;
-            return (
-              <div key={g}>
-                <button
-                  className="groupRow"
-                  onClick={() =>
-                    F(
-                      fold.includes(g)
-                        ? fold.filter((t) => t !== g)
-                        : [...fold, g],
-                    )
-                  }
-                >
-                  {fold.includes(g) ? "▸" : "▾"} {g} · {rs.length}
-                </button>
-                {!fold.includes(g) &&
-                  rs.map((r) => (
-                    <div
-                      key={r.id}
-                      className="line unit"
-                      id={"unit-" + r.id}
-                      tabIndex={-1}
-                      style={grid}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const id = e.dataTransfer.getData("text/plain");
-                        if (!id.startsWith("end:")) return drop(id, r);
-                        const a = all.find((x) => x.s.id === id.slice(4));
-                        if (!a || a.b.locked || a.s.room !== r.id) return;
-                        const end = add(
-                          start,
-                          Math.min(
-                            31,
-                            Math.round(
-                              (e.clientX -
-                                e.currentTarget.getBoundingClientRect().left -
-                                116) /
-                                zoom,
-                            ),
-                          ),
-                        );
-                        if (end <= a.s.start)
-                          return X("Ngày đi phải sau ngày đến.");
-                        open({
-                          ...a.b,
-                          stays: a.b.stays.map((t) =>
-                            t === a.s ? { ...t, end } : t,
-                          ),
-                        });
-                      }}
-                    >
-                      <b title={host(r)}>
-                        {r.code}
-                        {r.kind === "external" && <small> {host(r)}</small>}
-                      </b>
-                      {days.map((d) => (
-                        <div key={d} className={tone(d)} />
-                      ))}
-                      {all
-                        .filter(
-                          ({ s }) =>
-                            s.room === r.id &&
-                            s.end > start &&
-                            s.start <= days[30],
-                        )
-                        .map(({ b, s }) => {
-                          const a = Math.max(0, nights(start, s.start)),
-                            w = (Math.min(31, nights(start, s.end)) - a) * zoom;
-                          const due = b.gross - b.paid;
-                          const info =
-                            b.id +
-                            " · " +
-                            b.name +
-                            " · " +
-                            b.source +
-                            " " +
-                            b.arrival +
-                            " · " +
-                            date(s.start) +
-                            "–" +
-                            date(s.end) +
-                            " · " +
-                            cash(b.gross) +
-                            " · Còn " +
-                            cash(due) +
-                            " · " +
-                            (b.printed ? "Đã in" : "Chưa in") +
-                            " " +
-                            b.note;
-                          return (
+                    </b>
+                    {days.map((d, j) => {
+                      const n =
+                        i === 5 && !details && kinds.includes(kind)
+                          ? availability[j][kinds.indexOf(kind)]
+                          : i === 5
+                            ? availability[j].reduce((x, y) => x + y, 0)
+                            : availability[j][i - 1];
+                      return (
+                        <div
+                          key={d}
+                          title={
+                            i === 5
+                              ? kinds
+                                  .map((k, m) => k + " " + availability[j][m])
+                                  .join(" · ")
+                              : undefined
+                          }
+                          className={tone(d)}
+                          style={
+                            i
+                              ? {
+                                  background:
+                                    n < 0
+                                      ? "#ead5ff"
+                                      : n === 0
+                                        ? "#fee2e2"
+                                        : n < 3
+                                          ? "#fff1ce"
+                                          : "#ddf8ef",
+                                  fontWeight: i === 5 ? 700 : 500,
+                                }
+                              : {}
+                          }
+                        >
+                          {i ? (
+                            n
+                          ) : (
                             <button
-                              key={s.id}
-                              className="bar"
-                              data-state={
-                                s.cost ? "host" : statuses.indexOf(b.status)
+                              aria-label={"Xem ngày " + d}
+                              title={
+                                weekday(d) +
+                                " · " +
+                                date(d) +
+                                "/" +
+                                d.slice(0, 4)
                               }
-                              aria-label={info}
-                              title={info}
-                              draggable={!b.locked && can("assign")}
-                              onDragStart={(e) =>
-                                e.dataTransfer.setData("text/plain", s.id)
-                              }
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                K(b);
-                              }}
-                              onClick={() => open(b)}
-                              style={{
-                                left: 118 + a * zoom,
-                                width: w - 4,
-                                opacity: match(b) ? 1 : 0.24,
-                                background: s.cost
-                                  ? "#ffd6ae"
-                                  : [
-                                      "#ffedab",
-                                      "#cbe5ff",
-                                      "#a9edda",
-                                      "#e1e6eb",
-                                      "#ffc8ce",
-                                    ][statuses.indexOf(b.status)],
+                              aria-pressed={focus === d}
+                              onClick={() => {
+                                selectDay(d);
+                                D(add(d, 1));
+                                T("Khách đến");
+                                setHide(false);
                               }}
                             >
-                              {can("assign") &&
-                                !b.locked &&
-                                s.end <= add(start, 31) &&
-                                !b.stays.some(
-                                  (t) => t.line === s.line && t.start === s.end,
-                                ) && (
-                                  <span
-                                    className="handle"
-                                    draggable
-                                    title="Kéo để đổi ngày đi"
-                                    onDragStart={(e) => {
-                                      e.stopPropagation();
-                                      e.dataTransfer.setData(
-                                        "text/plain",
-                                        "end:" + s.id,
-                                      );
-                                    }}
-                                  />
-                                )}
+                              <span>{weekday(d)}</span>
                               <strong>
-                                {b.locked ? "▣ " : ""}
-                                {b.name} · {b.arrival}{" "}
-                                {b.printed ? "✓ In" : "Chưa in"}{" "}
-                                {b.note && "✎ " + b.note}
+                                {zoom < 55 ? d.slice(8) : date(d)}
                               </strong>
-                              <br />
-                              {due ? (
-                                <em
-                                  style={{
-                                    color:
-                                      s.end <= add(today, 1)
-                                        ? "#ab1429"
-                                        : "#90421b",
-                                  }}
-                                >
-                                  Còn {cash(due)}{" "}
-                                  {pendingFor(b.id) > 0 &&
-                                    " · Chờ duyệt " + cash(pendingFor(b.id))}
-                                </em>
-                              ) : (
-                                "✓ Đủ"
-                              )}{" "}
-                              · {b.source} · {cash(b.gross)}
                             </button>
-                          );
-                        })}
-                    </div>
-                  ))}
-              </div>
-            );
-          })}
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ),
+              )}
+            </div>
+            <Lanes
+              data={data}
+              days={days}
+              kind={kind}
+              term={term}
+              fold={fold}
+              F={F}
+              zoom={zoom}
+              label={label}
+              pending={pending}
+              assign={can("assign")}
+              today={today}
+              open={open}
+              quick={K}
+              viewport={viewport}
+            />
+          </div>
         </div>
+        <div ref={hint} hidden className="calHint" aria-hidden="true" />
       </div>
-      <p hidden>
-        Kéo sang dòng căn để đổi căn, giữ nguyên ngày. Bấm hoặc nhấp phải để
-        chỉnh chặng. Số tiền trên thanh là của cả đơn. Tồn âm hiển thị màu tím.
-      </p>
       {quick && (
         <div className="shade" onClick={() => K(null)}>
-          <div className="tools rounded-xl bg-white p-4">
+          <div className="tools calQuick">
             <strong>{quick.name}</strong>
             <button onClick={() => open(quick)}>
               Chuyển căn / Tách đêm / Host
@@ -888,7 +1208,12 @@ export default function Planner({
             {["Đã check-in", "Đã check-out", "Đã in"].map((t) => (
               <button
                 key={t}
-                disabled={quick.locked}
+                disabled={
+                  quick.locked ||
+                  (t === "Đã in"
+                    ? !(can("booking") || can("status"))
+                    : !can("status"))
+                }
                 onClick={() =>
                   apply(
                     orders.map((o) =>
@@ -1091,7 +1416,7 @@ export default function Planner({
                         <label>
                           Xếp căn / Thuê Host
                           <select
-                            disabled={!!s.sent}
+                            disabled={!!s.sent || !can("assign")}
                             value={s.room}
                             onChange={(e) =>
                               change(s, { ...empty(s), room: e.target.value })
@@ -1100,14 +1425,33 @@ export default function Planner({
                             <option value="">Chờ xếp</option>
                             {pool
                               .filter((r) => r.type === s.type)
-                              .map((r) => (
-                                <option key={r.id} value={r.id}>
-                                  {r.kind === "external"
-                                    ? "Host " + host(r) + " · "
-                                    : ""}
-                                  {r.code}
-                                </option>
-                              ))}
+                              .map((r) => {
+                                const busy =
+                                  r.id !== s.room &&
+                                  ((data.byRoom.get(r.id) || []).some(
+                                    (x) =>
+                                      x.b.id !== edit.id && overlap(x.s, s),
+                                  ) ||
+                                    edit.stays.some(
+                                      (t) =>
+                                        t.id !== s.id &&
+                                        t.room === r.id &&
+                                        overlap(t, s),
+                                    ));
+                                return (
+                                  <option
+                                    key={r.id}
+                                    value={r.id}
+                                    disabled={busy}
+                                  >
+                                    {r.kind === "external"
+                                      ? "Host " + host(r) + " · "
+                                      : ""}
+                                    {r.code}
+                                    {busy ? " · Bận" : ""}
+                                  </option>
+                                );
+                              })}
                           </select>
                         </label>
                       )}
