@@ -1,4 +1,16 @@
 import {
+  validDay,
+  validDate,
+  amountOK,
+  problem,
+  keyOf,
+  billing,
+  applies,
+  makeBill,
+  type Bill,
+} from "../../team/rent";
+import type { Room } from "../../team/model";
+import {
   vnDay,
   closeFor,
   journal,
@@ -116,7 +128,10 @@ export async function POST(req: Request) {
     const me = profile as Member;
     guard(me?.enabled, "Tài khoản PMS đã khóa hoặc chưa được cấp quyền.");
     const admin = me.role === "admin",
-      can = (k: string) => admin || me.permissions.includes(k);
+      can = (k: string) =>
+        admin ||
+        (me.permissions.includes(k) &&
+          (k !== "expenses" || me.role === "accountant"));
     if (p.op === "ping") return Response.json({ rev, me, today: vnDay() });
     const stale = "Dữ liệu vừa thay đổi. Tải lại bản chung trước khi lưu.";
     guard(p.op === "read" || p.rev === rev, stale);
@@ -160,12 +175,29 @@ export async function POST(req: Request) {
       }
       if (!can("expenses")) {
         b.books = {};
-        b.rooms = b.rooms.map((r) => ({
-          ...r,
-          lease: undefined,
-          monthlyRent: 0,
-          note: "",
-        }));
+        b.rooms = b.rooms.map(
+          ({
+            id,
+            code,
+            type,
+            kind,
+            hostId,
+            active,
+            maintenance,
+            property,
+          }) => ({
+            id,
+            code,
+            type,
+            kind,
+            hostId,
+            active,
+            maintenance,
+            property,
+            monthlyRent: 0,
+            note: "",
+          }),
+        );
       }
       if (!can("host") && !can("settle")) b.hosts = [];
       for (const o of b.orders)
@@ -237,6 +269,7 @@ export async function POST(req: Request) {
           p.name?.trim() &&
           Array.isArray(p.rights) &&
           p.rights.every((s: string) => Object.hasOwn(labels, s)) &&
+          (p.role === "accountant" || !p.rights.includes("expenses")) &&
           typeof p.enabled === "boolean",
       );
       let id = p.id;
@@ -392,7 +425,13 @@ export async function POST(req: Request) {
                 s.line !== t.line)
             )
               guard(can("assign"));
-            if (s.room && s.room !== t?.room)
+            if (
+              s.room &&
+              (s.room !== t?.room ||
+                t?.end !== s.end ||
+                t?.start !== s.start ||
+                (prev?.status === "Đã hủy" && active(o)))
+            )
               guard(
                 b.rooms.some(
                   (r) => r.id === s.room && r.active && !r.maintenance,
@@ -646,28 +685,166 @@ export async function POST(req: Request) {
           });
         }
         b.closings.push(log);
-      } else if (p.op === "expenses") {
-        guard(can("expenses") && /^\d{4}-\d\d$/.test(p.month));
+      } else if (p.op === "lease") {
         guard(
-          p.book &&
-            typeof p.book === "object" &&
-            !Array.isArray(p.book) &&
-            Object.entries(p.book).every(([id, x]) => {
-              const v = x as Board["books"][string][string];
-              return (
-                b.rooms.some((r) => r.id === id) &&
-                [v.due, v.note].every((x) => typeof x === "string") &&
-                [v.paid, v.amounts].every(
-                  (a) =>
-                    Array.isArray(a) &&
-                    a.length === 7 &&
-                    a.every((t) => typeof t === "string"),
-                ) &&
-                v.amounts.every((a) => money(Number(a)))
-              );
-            }),
+          can("expenses") &&
+            Array.isArray(p.rooms) &&
+            p.rooms.length &&
+            p.rooms.length <= 200,
         );
-        b.books[p.month] = p.book;
+        const seen = new Set<string>();
+        for (const input of p.rooms as Room[]) {
+          const old = b.rooms.find(
+            (x) => x.id === input.id && x.kind === "internal",
+          );
+          guard(old || (input.id === "" && admin), "Chỉ Admin được thêm căn.");
+          const code = input.code;
+          guard(
+            typeof code === "string" &&
+              (!old || old.code === code) &&
+              !seen.has(keyOf(code)) &&
+              !b.rooms.some((x) => x !== old && keyOf(x.code) === keyOf(code)),
+            "Mã căn bị trùng hoặc thay đổi.",
+          );
+          seen.add(keyOf(code));
+          guard(
+            input.lease &&
+              typeof input.lease === "object" &&
+              !Array.isArray(input.lease),
+          );
+          const room: Room = {
+            ...old,
+            id: old?.id || crypto.randomUUID(),
+            kind: "internal",
+            hostId: "",
+            property: old?.property || "RiverGate",
+            code,
+            type: input.type,
+            active: input.active,
+            maintenance: input.maintenance,
+            lease: input.lease,
+            monthlyRent: input.monthlyRent,
+            note: input.note,
+          };
+          const msg = problem(room);
+          guard(!msg, code + " · " + msg);
+          if (old) {
+            const change =
+              old.type !== room.type ||
+              old.active !== room.active ||
+              !!old.maintenance !== room.maintenance;
+            if (change) {
+              guard(admin, "Chỉ Admin được đổi trạng thái và loại căn.");
+              const assigned = b.orders
+                .filter(active)
+                .flatMap((o) => o.stays)
+                .filter((t) => t.room === old.id);
+              guard(
+                old.type === room.type || assigned.length === 0,
+                "Căn có lịch sử booking. Giữ nguyên loại căn.",
+              );
+              guard(
+                room.active || !assigned.some((t) => t.end > today),
+                "Còn khách ở hoặc sắp đến tại " +
+                  code +
+                  ". Chuyển đơn trước khi ngừng kinh doanh.",
+              );
+            }
+            for (const month of Object.values(b.books)) {
+              const entry = month[old.id] as Bill | undefined;
+              if (entry) {
+                const saved = billing(old, entry);
+                if (!saved.owner && !entry.paid[0] && room.lease?.owner) {
+                  saved.owner = room.lease.owner;
+                  saved.phone = room.lease.phone || "";
+                }
+                month[old.id] = saved;
+              }
+            }
+            b.rooms[b.rooms.indexOf(old)] = room;
+          } else b.rooms.push(room);
+        }
+      } else if (p.op === "monthly" || p.op === "bill") {
+        guard(
+          can("expenses") &&
+            typeof p.month === "string" &&
+            /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(p.month),
+        );
+        const m = p.month as string;
+        const month = (b.books[m] ??= {});
+        if (p.op === "monthly") {
+          for (const r of b.rooms)
+            if (applies(r, m) && !month[r.id]) month[r.id] = makeBill(r);
+        } else {
+          const r = b.rooms.find((x) => x.kind === "internal" && x.id === p.id);
+          guard(r && (month[r.id] || applies(r, m)), "Căn không thuộc kỳ này.");
+          const old = billing(r, month[r.id] || makeBill(r));
+          const v = p.bill as Bill;
+          guard(
+            v &&
+              typeof v.note === "string" &&
+              v.note.length <= 1000 &&
+              typeof v.due === "string" &&
+              validDay(v.due),
+            "Ngày thanh toán phải từ 1 đến 31.",
+          );
+          guard(
+            Array.isArray(v.amounts) &&
+              v.amounts.length === 7 &&
+              v.amounts.every(amountOK) &&
+              Array.isArray(v.paid) &&
+              v.paid.length === 7,
+            "Kiểm tra các khoản chi phí.",
+          );
+          const next: Bill = {
+            ...old,
+            due: v.due,
+            amounts: v.amounts,
+            paid: v.paid,
+            note: v.note,
+            history: [...(old.history || [])],
+          };
+          for (let i = 0; i < 7; i++) {
+            const before = old.paid[i],
+              after = v.paid[i];
+            guard(
+              typeof after === "string" &&
+                (!after ||
+                  (validDate(after) &&
+                    after <= today &&
+                    Number(v.amounts[i]) > 0)),
+              "Ngày thực trả không hợp lệ hoặc số tiền bằng 0.",
+            );
+            if (
+              before &&
+              (before !== after || old.amounts[i] !== v.amounts[i])
+            ) {
+              guard(
+                admin &&
+                  !after &&
+                  old.amounts[i] === v.amounts[i] &&
+                  typeof p.reason === "string" &&
+                  p.reason.trim() &&
+                  p.reason.length <= 300,
+                "Admin cần bỏ ngày trả và ghi lý do trước khi sửa số đã trả.",
+              );
+            }
+            if (before !== after)
+              next.history!.push({
+                index: i,
+                amount: v.amounts[i],
+                was: before,
+                date: after,
+                by: me.display_name,
+                stamp,
+                reason: before ? p.reason.trim() : "",
+              });
+          }
+          if (!old.history && !next.history?.length) delete next.history;
+          month[r.id] = next;
+        }
+      } else if (p.op === "expenses") {
+        throw new Denied("Tải lại trang để dùng Chi phí V1.6C.");
       } else throw new Denied("Thao tác không hợp lệ.");
       valid(b);
       changes = flatten(b).filter(

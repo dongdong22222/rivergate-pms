@@ -6,7 +6,7 @@ import Planner from "./TeamPlanner";
 import Finance from "./Finance";
 import { pending, waiting } from "./ledger";
 
-import Monthly, { type Books } from "../Monthly";
+import Properties from "./Properties";
 import { labels, roles, defaults, type State, type Member } from "./model";
 import "./team.css";
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
@@ -83,7 +83,9 @@ function Members({ list, send }: { list: Member[]; send: Send }) {
             op: "member",
             name: m.display_name,
             role: m.role,
-            rights: m.permissions,
+            rights: m.permissions.filter(
+              (k) => k !== "expenses" || m.role === "accountant",
+            ),
             enabled: m.enabled,
             id: m.user_id || f.get("uid"),
             email: f.get("email"),
@@ -148,23 +150,25 @@ function Members({ list, send }: { list: Member[]; send: Send }) {
           Mọi thành viên đang mở đều xem được lịch, thông tin khách và giá bán.
           Đổi vai trò sẽ đặt lại quyền mặc định.
         </p>
-        {Object.entries(labels).map(([k, label]) => (
-          <label key={k}>
-            <input
-              type="checkbox"
-              checked={m.permissions.includes(k)}
-              onChange={(e) =>
-                set({
-                  ...m,
-                  permissions: e.target.checked
-                    ? [...m.permissions, k]
-                    : m.permissions.filter((x) => x !== k),
-                })
-              }
-            />{" "}
-            {label}
-          </label>
-        ))}
+        {Object.entries(labels)
+          .filter(([k]) => k !== "expenses" || m.role === "accountant")
+          .map(([k, label]) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={m.permissions.includes(k)}
+                onChange={(e) =>
+                  set({
+                    ...m,
+                    permissions: e.target.checked
+                      ? [...m.permissions, k]
+                      : m.permissions.filter((x) => x !== k),
+                  })
+                }
+              />{" "}
+              {label}
+            </label>
+          ))}
         <label>
           <input
             type="checkbox"
@@ -246,9 +250,13 @@ export default function Team() {
     [stale, X] = useState(false),
     [tab, T] = useState("Lịch"),
     [order, O] = useState(""),
-    [draft, D] = useState<Books | null>(null),
     [epoch, E] = useState(0);
   const lock = useRef(false);
+  useEffect(() => {
+    if (!msg.startsWith("Đã lưu ·") || stale) return;
+    const id = window.setTimeout(() => M(""), 2500);
+    return () => window.clearTimeout(id);
+  }, [msg, stale]);
   async function load(p?: Record<string, unknown>, login?: FormData) {
     if (lock.current) return false;
     lock.current = true;
@@ -280,7 +288,7 @@ export default function Team() {
       if (saved && next.rev !== committed) E((x) => x + 1);
       S(next);
       X(false);
-      D(null);
+
       if (saved)
         M(
           (p?.op === "spend" || p?.op === "collect"
@@ -327,7 +335,6 @@ export default function Team() {
           S(null);
           M("Kiểm tra kết nối hoặc quyền đăng nhập.");
           T("Lịch");
-          D(null);
         }
       }
     }
@@ -340,10 +347,6 @@ export default function Team() {
     };
   }, [state]);
   const send: Send = async (p) => {
-    if (draft && p.op !== "expenses") {
-      M("Lưu chi phí tháng trước khi tiếp tục.");
-      return false;
-    }
     if (stale || lock.current) return false;
     return load(p);
   };
@@ -373,7 +376,10 @@ export default function Team() {
     );
   const { me, board: b, rev } = state,
     admin = me.role === "admin",
-    can = (k: string) => admin || me.permissions.includes(k);
+    can = (k: string) =>
+      admin ||
+      (me.permissions.includes(k) &&
+        (k !== "expenses" || me.role === "accountant"));
   const tabs = [
     "Lịch",
     can("host") && "Host",
@@ -381,6 +387,7 @@ export default function Team() {
     can("collect") && "Phiếu chi",
     can("approve") && "Duyệt",
     can("approve") && "Sổ quỹ",
+    can("expenses") && "Căn hộ",
     can("expenses") && "Chi phí",
     admin && "Nhân sự",
     can("audit") && "Nhật ký",
@@ -390,7 +397,14 @@ export default function Team() {
       className={
         rev && tab === "Lịch"
           ? "tm calendar" + (compact ? " collapsed" : "")
-          : ["Thu tiền", "Phiếu chi", "Duyệt", "Sổ quỹ"].includes(tab)
+          : [
+                "Thu tiền",
+                "Phiếu chi",
+                "Duyệt",
+                "Sổ quỹ",
+                "Căn hộ",
+                "Chi phí",
+              ].includes(tab)
             ? "tm moneyPage"
             : "tm"
       }
@@ -539,53 +553,13 @@ export default function Team() {
               }
             />
           )}
-          {tab === "Chi phí" && can("expenses") && (
-            <>
-              <section className="box">
-                Bấm lưu sau khi nhập.{" "}
-                {draft &&
-                  Object.keys(draft)
-                    .filter(
-                      (k) =>
-                        JSON.stringify(draft[k]) !== JSON.stringify(b.books[k]),
-                    )
-                    .map((month) => (
-                      <button
-                        className="go"
-                        key={month}
-                        onClick={() =>
-                          send({ op: "expenses", month, book: draft[month] })
-                        }
-                      >
-                        Lưu {month}
-                      </button>
-                    ))}
-              </section>
-              <Monthly
-                rooms={b.rooms.filter((r) => r.kind === "internal")}
-                books={draft || b.books}
-                commit={(v) => {
-                  if (
-                    Object.keys(v).filter(
-                      (k) =>
-                        JSON.stringify(v[k]) !== JSON.stringify(b.books[k]),
-                    ).length > 1
-                  ) {
-                    M("Lưu tháng đang sửa trước.");
-                    return false;
-                  }
-                  D(
-                    Object.keys(v).some(
-                      (k) =>
-                        JSON.stringify(v[k]) !== JSON.stringify(b.books[k]),
-                    )
-                      ? v
-                      : null,
-                  );
-                  return true;
-                }}
-              />
-            </>
+          {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (
+            <Properties
+              key={tab}
+              state={state}
+              send={send}
+              costs={tab === "Chi phí"}
+            />
           )}
           {tab === "Nhật ký" && can("audit") && (
             <section className="box">
@@ -597,6 +571,9 @@ export default function Team() {
                     ?.display_name || l.actor}{" "}
                   ·{" "}
                   {{
+                    lease: "Cập nhật căn hộ",
+                    monthly: "Tạo kỳ chi phí",
+                    bill: "Ghi chi phí theo căn",
                     collect: "Gửi phiếu thu",
                     spend: "Gửi phiếu chi",
                     review: "Xử lý phiếu thu",
