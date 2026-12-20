@@ -1,3 +1,4 @@
+import { dueGuest } from "./smart/payment";
 import { active, kinds, type Stay, type Order, type Unit } from "../schedule";
 import type { Board } from "./model";
 
@@ -73,7 +74,7 @@ export function operations(
       touching: Stay[] = [];
     const item = {
       order: b,
-      amount: Math.max(0, b.gross - b.paid),
+      amount: dueGuest(b),
       pending: pending.get(b.id) || 0,
     };
     for (const s of b.stays) {

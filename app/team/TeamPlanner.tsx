@@ -1,4 +1,16 @@
 "use client";
+import { type Query, type Proposal } from "./smart/engine";
+import { Smart, Spark } from "./smart/Smart";
+import {
+  type Managed,
+  mode,
+  ota,
+  forNew,
+  payLabel,
+  sourceKey,
+  received,
+  dueGuest,
+} from "./smart/payment";
 import {
   useCallback,
   useState,
@@ -78,6 +90,8 @@ const sources = [
   "Sale",
 ];
 export default function Planner({
+  arrange,
+  unavailable,
   recordStay,
   snapshot,
   overview,
@@ -93,6 +107,8 @@ export default function Planner({
   orders,
   commit,
 }: {
+  arrange: (query: Query, plan: Proposal) => Promise<boolean>;
+  unavailable: boolean;
   recordStay: (o: Order, done: boolean) => Promise<boolean>;
   snapshot: Snapshot;
   overview: (k: Job) => void;
@@ -108,6 +124,7 @@ export default function Planner({
   orders: Order[];
   commit: (o: Order[]) => Promise<boolean>;
 }) {
+  const [smart, showSmart] = useState<Query | null>(null);
   const [initial] = useState(settings);
   const [jump] = useState(target);
   const firstDay = jump?.day || today;
@@ -183,7 +200,7 @@ export default function Planner({
     [q, Q] = useState(""),
     [fold, F] = useState<string[]>([]);
   const [quick, K] = useState<Order | null>(null);
-  const [edit, E] = useState<Order | null>(() =>
+  const [edit, E] = useState<Managed | null>(() =>
       jump?.order ? orders.find((b) => b.id === jump.order) || null : null,
     ),
     [error, X] = useState(""),
@@ -290,7 +307,7 @@ export default function Planner({
         e.isComposing
       )
         return;
-      if (edit) return;
+      if (edit || smart) return;
       if (e.key === "Escape") {
         if (quick) K(null);
         else if (legend) help(false);
@@ -313,7 +330,7 @@ export default function Planner({
     }
     window.addEventListener("keydown", hotkey);
     return () => window.removeEventListener("keydown", hotkey);
-  }, [edit, quick, legend, wide, q]);
+  }, [edit, quick, legend, wide, q, smart]);
   function create() {
     const s = {
       line: 1,
@@ -425,8 +442,17 @@ export default function Planner({
   }
   const original = edit ? orders.find((o) => o.id === edit.id) : undefined;
   const blocked = !!original?.locked && !!edit?.locked;
-  function amend(p: Partial<Order>) {
-    if (edit) E({ ...edit, ...p });
+  function amend(p: Partial<Managed>) {
+    if (edit) {
+      if (p.source !== undefined && (!original || mode(original))) {
+        if (
+          !sourceKey(edit.source) ||
+          sourceKey(edit.source) !== sourceKey(p.source)
+        )
+          p.collectBy = forNew(p.source);
+      }
+      E({ ...edit, ...p });
+    }
   }
   function change(s: Stay, p: Partial<Stay>) {
     if (edit)
@@ -482,7 +508,7 @@ export default function Planner({
           (tab === "Chờ xếp" && s.room) ||
           (tab === "Khách đến" && s.start !== focus) ||
           (tab === "Khách đi" && s.end !== focus) ||
-          (tab === "Còn thu" && b.paid >= b.gross) ||
+          (tab === "Còn thu" && !dueGuest(b)) ||
           (tab === "Nợ Host" && s.cost <= s.sent)
         )
           continue;
@@ -543,6 +569,18 @@ export default function Planner({
       }
     });
   };
+  function startSmart(fromTray = false) {
+    const d = focus < today ? today : focus;
+    const chosen = fromTray && until > d ? until : add(d, 4);
+    if (hint.current) hint.current.hidden = true;
+    showSmart({
+      method: "find",
+      type: kinds.includes(kind) ? kind : kinds[0],
+      start: d,
+      end: chosen,
+      waiting: "",
+    });
+  }
   const grid = {
     gridTemplateColumns: label + "px repeat(" + countDays + "," + zoom + "px)",
   };
@@ -612,7 +650,7 @@ export default function Planner({
         "  ·  " +
         cash(b.gross) +
         "  ·  " +
-        (b.gross > b.paid ? "Còn " + cash(b.gross - b.paid) : "Đã đủ"),
+        payLabel(b, pendingFor(b.id)),
       pendingFor(b.id) ? "Chờ duyệt " + cash(pendingFor(b.id)) : "",
       b.note,
     ]
@@ -667,6 +705,30 @@ export default function Planner({
         (wide ? "max" : "")
       }
     >
+      {smart && (
+        <Smart
+          initial={smart}
+          today={today}
+          orders={orders}
+          rooms={rooms}
+          disabled={unavailable}
+          save={async (q, plan) => {
+            const ok = await arrange(q, plan);
+            if (ok) {
+              U([...undo.slice(-9), orders]);
+              X("");
+            }
+            return ok;
+          }}
+          close={() => showSmart(null)}
+          locate={(id, day) => {
+            Q("");
+            choose("");
+            setHide(true);
+            locate(id, day);
+          }}
+        />
+      )}
       <div className="strip">
         <div className="tools">
           <button
@@ -849,6 +911,17 @@ export default function Planner({
               <option key={k}>{k}</option>
             ))}
           </select>
+          {can("assign") && (
+            <button
+              type="button"
+              className="smEntry"
+              aria-label="Tối ưu xếp căn"
+              onClick={() => startSmart()}
+            >
+              <Spark />
+              Tối ưu
+            </button>
+          )}
           <button
             className="focusDate"
             onClick={() => {
@@ -979,6 +1052,16 @@ export default function Planner({
                       onChange={(e) => D(e.target.value)}
                     />
                   </label>
+                  {can("assign") && (
+                    <button
+                      type="button"
+                      className="smEntry"
+                      onClick={() => startSmart(true)}
+                    >
+                      <Spark />
+                      Tìm phương án xếp căn
+                    </button>
+                  )}
                   {until <= focus ? (
                     "Chọn ngày trả sau ngày nhận"
                   ) : (
@@ -1068,6 +1151,7 @@ export default function Planner({
                                   </div>
                                   <div>
                                     {b.source} · {b.id}
+                                    {ota(b) ? " · OTA thu" : ""}
                                     {b.locked ? " · Đã khóa" : ""}
                                   </div>
                                   {can("settle") && s.cost > 0 && (
@@ -1078,7 +1162,17 @@ export default function Planner({
                                   )}
                                   {tab === "Còn thu" && (
                                     <div>
-                                      Còn thu cả đơn {cash(b.gross - b.paid)}
+                                      {dueGuest(b) > pendingFor(b.id)
+                                        ? "Còn thu cả đơn " +
+                                          cash(dueGuest(b) - pendingFor(b.id))
+                                        : ""}
+                                      {pendingFor(b.id) > 0
+                                        ? (dueGuest(b) > pendingFor(b.id)
+                                            ? " · "
+                                            : "") +
+                                          "Chờ duyệt " +
+                                          cash(pendingFor(b.id))
+                                        : ""}
                                     </div>
                                   )}
                                 </button>
@@ -1336,6 +1430,12 @@ export default function Planner({
                 !confirm("Hủy đơn và gỡ toàn bộ lịch, nợ Host chưa trả?")
               )
                 return;
+              if (
+                (!original || mode(original)) &&
+                sourceKey(edit.source) === "Expedia" &&
+                !mode(edit)
+              )
+                return X("Chọn Expedia Collect hoặc Hotel Collect.");
               apply(
                 original
                   ? orders.map((b) => (b.id === edit.id ? edit : b))
@@ -1408,7 +1508,7 @@ export default function Planner({
                         "Số khách",
                         "Nguồn",
                         "Tổng Gross (đ)",
-                        "Đã ghi nhận (đ)",
+                        ota(edit) ? "Thu trực tiếp (đ)" : "Đã ghi nhận (đ)",
                         "Giờ đến",
                         "Ghi chú",
                       ][i]
@@ -1483,6 +1583,66 @@ export default function Planner({
                   Đã in
                 </label>
               </div>
+              {sourceKey(edit.source) && (
+                <div className="soChoice" data-ota={ota(edit)}>
+                  {original && !mode(original) ? (
+                    <small>Đơn cũ · Giữ cách thu hiện tại</small>
+                  ) : (
+                    <>
+                      {sourceKey(edit.source) === "Expedia" ? (
+                        <label>
+                          Bên thu tiền phòng
+                          <select
+                            aria-label="Bên thu tiền phòng"
+                            required
+                            disabled={
+                              !can("booking") ||
+                              !!edit.paid ||
+                              !!pendingFor(edit.id) ||
+                              received(edit)
+                            }
+                            value={edit.collectBy || ""}
+                            onChange={(e) =>
+                              amend({
+                                collectBy:
+                                  e.target.value === "ota"
+                                    ? "ota"
+                                    : e.target.value === "hotel"
+                                      ? "hotel"
+                                      : undefined,
+                              })
+                            }
+                          >
+                            <option value="">Chọn bên thu…</option>
+                            <option value="ota">
+                              Expedia Collect · OTA thu
+                            </option>
+                            <option value="hotel">
+                              Hotel Collect · Thu tại quầy
+                            </option>
+                          </select>
+                        </label>
+                      ) : (
+                        <strong>{sourceKey(edit.source)} Collect</strong>
+                      )}
+                      <span>
+                        {ota(edit)
+                          ? "OTA thu · Không thu tiền phòng của khách"
+                          : edit.collectBy
+                            ? "Khách thanh toán tại khách sạn"
+                            : "Kiểm tra hình thức trên đơn Expedia."}
+                        {ota(edit) && can("approve") && (
+                          <small>
+                            {received(edit)
+                              ? "Đã nhận tiền OTA"
+                              : "Chờ OTA chuyển"}
+                          </small>
+                        )}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
               {edit.stays.map((s) => {
                 const line = edit.stays.filter((t) => t.line === s.line);
                 const ext = room(s.room)?.kind === "external";
@@ -1653,10 +1813,21 @@ export default function Planner({
             {error && <p role="alert">{error}</p>}
             <footer className="tools">
               <strong>
-                Còn thiếu {cash(edit.gross - edit.paid)} · Chờ duyệt{" "}
-                {cash(pendingFor(edit.id))}
+                {ota(edit) ? (
+                  payLabel(edit)
+                ) : sourceKey(edit.source) === "Expedia" &&
+                  (!original || mode(original)) &&
+                  !mode(edit) ? (
+                  "Chưa chọn bên thu"
+                ) : (
+                  <>
+                    Còn thu{" "}
+                    {cash(Math.max(0, dueGuest(edit) - pendingFor(edit.id)))} ·
+                    Chờ duyệt {cash(pendingFor(edit.id))}
+                  </>
+                )}
               </strong>
-              {original && can("collect") && (
+              {original && !ota(edit) && !ota(original) && can("collect") && (
                 <button
                   type="button"
                   onClick={() => {

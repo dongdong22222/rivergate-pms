@@ -1,4 +1,5 @@
 "use client";
+import { Ota } from "./smart/Ota";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
 import HostDesk from "./HostDesk";
@@ -501,6 +502,7 @@ export default function Team() {
     can("collect") && "Phiếu chi",
     can("approve") && "Duyệt",
     can("approve") && "Sổ quỹ",
+    (admin || (me.role === "accountant" && can("approve"))) && "Đối soát OTA",
     mayReport(me) && "Báo cáo",
     can("expenses") && "Căn hộ",
     can("expenses") && "Chi phí",
@@ -638,6 +640,13 @@ export default function Team() {
           preview={(qr) => request({ op: "previewQR", rev, ...qr })}
         >
           <div className="stage">
+            {tab === "Đối soát OTA" &&
+              (admin || (me.role === "accountant" && can("approve"))) && (
+                <Ota
+                  orders={b.orders}
+                  save={(id, done) => send({ op: "otaReceipt", id, done })}
+                />
+              )}
             {tab === "Lưu trú" && can("status") && (
               <Register
                 key={visit}
@@ -683,6 +692,16 @@ export default function Team() {
             {tab === "Lịch" && snapshot && (
               <Planner
                 recordStay={recordStay}
+                unavailable={stale || busy}
+                arrange={(query, plan) =>
+                  send({
+                    op: "smartPlan",
+                    query,
+                    target: plan.target,
+                    moves: plan.changes,
+                    confirm: true,
+                  })
+                }
                 key={visit}
                 snapshot={snapshot}
                 overview={(k) => {
@@ -782,7 +801,9 @@ export default function Team() {
                         payHost: "Ghi trả Host",
                         voidHost: "Hủy phiếu trả Host",
                         orders: "Cập nhật booking",
+                        smartPlan: "Tối ưu xếp căn",
                         registration: "Đánh dấu ĐKLT",
+                        otaReceipt: "Đối soát tiền OTA",
                         init: "Khởi tạo dữ liệu",
                         member: "Cập nhật tài khoản",
                         account: "Thêm tài khoản thu",

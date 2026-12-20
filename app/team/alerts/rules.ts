@@ -1,3 +1,4 @@
+import { dueGuest } from "../smart/payment";
 import { active, add, kinds, type Order, type Stay } from "../../schedule";
 import { vnDay, waiting, approved, vnd, dateLabel } from "../ledger";
 import { applies, makeBill, dayIn, charges } from "../rent";
@@ -219,7 +220,7 @@ export function notices(b: Board, me: Member, today: string, time: string) {
       if ((end === today && time >= "12:00") || (inside && end < today))
         task("out", "Quá giờ trả phòng", end, 1, " · 12:00");
     }
-    const amount = o.gross - o.paid - (pending.get(o.id) || 0);
+    const amount = dueGuest(o) - (pending.get(o.id) || 0);
     if (money && amount > 0 && (out || end === today)) {
       const canCollect = can("collect");
       push({

@@ -1,3 +1,13 @@
+import { solve, relocated } from "../../team/smart/engine";
+import {
+  type Managed,
+  protectPayment,
+  ota,
+  received,
+  trail,
+  mode,
+  sourceKey,
+} from "../../team/smart/payment";
 import {
   validDay,
   validDate,
@@ -159,6 +169,7 @@ export async function POST(req: Request) {
           b.accounts.includes(p.label) && bank,
           "Admin cần cài tài khoản nhận QR.",
         );
+        guard(!ota(o), "OTA thu hộ. Không tạo QR thu khách.");
         guard(
           money(p.amount) &&
             p.amount > 0 &&
@@ -272,6 +283,8 @@ export async function POST(req: Request) {
       }
       if (!can("host") && !can("settle")) b.hosts = [];
       if (!can("settle")) b.hostPays = [];
+      if (!can("approve"))
+        for (const o of b.orders) Reflect.deleteProperty(o, "otaTrail");
       if (!can("status"))
         for (const o of b.orders) Reflect.deleteProperty(o, "registration");
       for (const o of b.orders)
@@ -397,7 +410,46 @@ export async function POST(req: Request) {
         day: today,
         rev: rev + 1,
       };
-      if (p.op === "registration") {
+      if (p.op === "smartPlan") {
+        guard(can("assign"), "Cần quyền Xếp căn.");
+        guard(p.postDay === today, "Đã sang ngày mới. Hãy tải lại lịch.");
+        guard(
+          p.confirm === true &&
+            Array.isArray(p.moves) &&
+            p.moves.length > 0 &&
+            p.moves.length <= 6,
+          "Hãy xem trước và xác nhận.",
+        );
+        const result = solve(b.orders, b.rooms, today, p.query);
+        const plan = result.plans.find(
+          (candidate) =>
+            candidate.target === p.target && equal(candidate.changes, p.moves),
+        );
+        guard(
+          plan,
+          "Phương án không còn phù hợp. Hãy tải lại lịch và tìm lại.",
+        );
+        // Move only room IDs from a plan reproduced using the server's current board.
+        b.orders = relocated(b.orders, plan.changes);
+      } else if (p.op === "otaReceipt") {
+        guard(
+          admin || (me.role === "accountant" && can("approve")),
+          "Cần quyền kế toán duyệt.",
+        );
+        const o = b.orders.find((x) => x.id === p.id) as Managed | undefined;
+        guard(
+          o &&
+            active(o) &&
+            ota(o) &&
+            typeof p.done === "boolean" &&
+            received(o) !== p.done,
+          "Kiểm tra trạng thái nhận tiền OTA.",
+        );
+        o.otaTrail = [
+          ...trail(o),
+          { received: p.done, by: me.display_name, at: stamp, rev: rev + 1 },
+        ];
+      } else if (p.op === "registration") {
         guard(can("status"), "Cần quyền Check-in/out để cập nhật lưu trú.");
         guard(
           p.postDay === today,
@@ -563,6 +615,13 @@ export async function POST(req: Request) {
           }
           if (prev && prev.stays.length !== o.stays.length)
             guard(can("assign"));
+          const problemPay = protectPayment(
+            o,
+            prev,
+            can("booking"),
+            pending(b.receipts, o.id),
+          );
+          guard(!problemPay, problemPay);
           updateRecord(o, prev, actor);
           if (prev) b.orders[b.orders.indexOf(prev)] = o;
           else b.orders.push(o);
@@ -858,6 +917,15 @@ export async function POST(req: Request) {
             o && v.amount <= o.gross - o.paid - pending(b.receipts, o.id),
             "Vượt số còn thu hoặc đơn không hợp lệ.",
           );
+          guard(!ota(o), "Đơn OTA thu hộ. Không thu tiền phòng lần nữa.");
+          guard(
+            !(
+              mode(o) === "hotel" &&
+              v.method === "OTA thu hộ" &&
+              sourceKey(o.source) === "Expedia"
+            ),
+            "Expedia Hotel Collect cần thu tại chỗ.",
+          );
           if (v.method === "Tiền mặt USD") {
             guard(
               typeof r.usd === "number" &&
@@ -892,6 +960,7 @@ export async function POST(req: Request) {
         if (!out && p.ok) {
           const o = b.orders.find((x) => x.id === r.order);
           guard(o && active(o));
+          guard(!ota(o), "Đơn do OTA thu hộ.");
           o.paid += r.amount;
         }
         if (!p.ok)

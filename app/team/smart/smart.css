@@ -1,0 +1,549 @@
+.tm.calendar .rg.cal17 .strip .filters button.smEntry,
+.tm .rg .tray button.smEntry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #e4f2ff;
+  color: #154978;
+  border: 1px solid #b7d6ed;
+  flex: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.smRoot {
+  width: min(850px, 96vw);
+  margin: auto;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 21px;
+  box-shadow: 0 28px 96px #002c3633;
+  color: #113a41;
+  background: white;
+  font:
+    14px/1.45 "Segoe UI",
+    Arial,
+    sans-serif;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.smRoot[open],
+div.smRoot {
+  display: flex;
+  flex-direction: column;
+}
+dialog.smRoot {
+  max-height: 94dvh;
+}
+.smRoot::backdrop {
+  background: #092d39a6;
+  backdrop-filter: blur(4px);
+}
+.smRoot *,
+.soPage * {
+  box-sizing: border-box;
+}
+.smRoot :is(h2, h3, p) {
+  margin: 0;
+}
+.smRoot .smHeading,
+.smResult,
+.smBottom,
+.smChange,
+.smActs,
+.smChoices,
+.soChoice,
+.soRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.smRoot .smHeading {
+  background: #103b46;
+  color: white;
+  padding: 17px 22px;
+  justify-content: start;
+}
+.smHeading h2 {
+  font-size: 20px;
+  letter-spacing: -0.45px;
+  line-height: 1.3;
+  font-weight: 680;
+}
+.smRoot .smHeading small,
+.smResult small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: #93e3d5;
+}
+.smRoot .smIcon {
+  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: #adede4;
+  background: #285561;
+}
+.smIcon svg {
+  width: 24px;
+  height: 24px;
+}
+.smRoot :is(button, select, input),
+.soPage select {
+  font:
+    600 14px/1.32 "Segoe UI",
+    Arial,
+    sans-serif;
+  background: white;
+  min-height: 39px;
+  border-radius: 10px;
+  border: 1px solid #cfdfdf;
+  color: #1c4148;
+  padding: 8px 13px;
+  min-width: 0;
+  cursor: pointer;
+}
+.smRoot button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.smRoot button:hover:not(:disabled) {
+  filter: brightness(0.96);
+  border-color: #34857a;
+}
+.smRoot button.smClose {
+  margin-left: auto;
+  color: white;
+  border: 1px solid #518088;
+  background: none;
+  font-size: 23px;
+  line-height: 1;
+  padding: 3px 11px;
+}
+.smRoot .smScroll {
+  padding: 18px 23px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.smTabs {
+  border-bottom: 1px solid #dce6e8;
+  display: flex;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+.smRoot .smTabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: #5b727a;
+  padding: 6px 2px 11px;
+}
+.smRoot .smTabs button[aria-pressed="true"] {
+  color: #027366;
+  border-color: #04776a;
+}
+.smRoot .smSearch {
+  display: grid;
+  align-items: end;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  max-width: 100%;
+  background: none;
+}
+.smRoot label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #536a74;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.smRoot label.smWaiting {
+  margin-bottom: 9px;
+}
+.smRoot label input,
+.smRoot label select {
+  width: 100%;
+  height: 41px;
+  padding-inline: 9px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.smRoot .smMain,
+.soRow button {
+  color: white;
+  background: #08786b;
+  border-color: #08786b;
+  min-height: 41px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.smRoot .smNote,
+.soSummary {
+  background: #f1f6f8;
+  border-radius: 12px;
+  color: #45636e;
+  font-size: 13px;
+  padding: 14px 15px;
+  margin: 15px 0 0;
+}
+.smRoot .smResult {
+  background: #e6f8f2;
+  color: #0e544d;
+  border-radius: 13px;
+  padding: 13px 17px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.smRoot .smResult small {
+  color: #187568;
+}
+.smRoot .smResult h3 {
+  font:
+    700 20px/1.5 "Segoe UI",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.45px;
+}
+.smRoot .smResult p {
+  color: #426966;
+  font-size: 13px;
+}
+.smResult > b {
+  background: white;
+  color: #096b5c;
+  padding: 5px 10px;
+  border-radius: 16px;
+  font-size: 12px;
+}
+.smRoot .smChoices {
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: start;
+  margin-top: 12px;
+  color: #506b72;
+  font-size: 12px;
+}
+.smChoices span {
+  margin-right: 4px;
+}
+.smRoot .smChoices button {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+.smRoot .smChoices button[aria-pressed="true"] {
+  background: #123f49;
+  border-color: #123f49;
+  color: white;
+}
+.smCompare {
+  overflow-x: auto;
+  margin: 14px 0 8px;
+  border: 1px solid #d6e4e5;
+  border-radius: 12px;
+}
+.smGroup + .smGroup {
+  border-top: 1px solid #d7e4e6;
+}
+.smDate,
+.smLane,
+.smBeds {
+  display: grid;
+  align-items: stretch;
+  font-weight: 600;
+  font-size: 12px;
+  color: #506771;
+}
+.smDate {
+  background: #f2f6f8;
+  text-align: center;
+}
+.smDate strong,
+.smDate span,
+.smLane > b {
+  padding: 7px 5px;
+}
+.smDate strong,
+.smLane > b {
+  background: #f2f6f8;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  padding-left: 13px;
+  color: #173d46;
+  border-right: 1px solid #dae7e7;
+}
+.smGroup + .smGroup .smDate,
+.smGroup + .smGroup .smDate strong {
+  background: #ddf1ed;
+  color: #035c52;
+}
+.smLane > b {
+  background: #fbfdfd;
+  display: flex;
+  align-items: center;
+}
+.smLane {
+  grid-template-columns: 85px 1fr;
+  border-top: 1px solid #e4eeee;
+}
+.smBeds {
+  min-height: 38px;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(100% - 1px),
+    #e7efef calc(100% - 1px)
+  );
+  padding-block: 3px;
+}
+.smBed {
+  margin-inline: 2px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border-left: 3px solid currentColor;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  grid-row: 1;
+}
+.smTone0 {
+  color: #315a91;
+  background: #e1efff;
+}
+.smTone1 {
+  color: #764e97;
+  background: #f2e8ff;
+}
+.smTone2 {
+  color: #825019;
+  background: #ffeed6;
+}
+.smTone3 {
+  color: #315476;
+  background: #e0ebf8;
+}
+.smBed.smFit {
+  background: #eefbf6;
+  color: #00715e;
+  border: 1.5px dashed #149379;
+  text-align: center;
+}
+.smChange {
+  font-size: 13px;
+  padding: 9px 0;
+  border-bottom: 1px solid #e4eeee;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: #577079;
+}
+.smChange strong {
+  color: #183e47;
+}
+.smChange small {
+  font-size: 12px;
+  display: block;
+  margin-top: 2px;
+}
+.smChange b {
+  color: #12594f;
+  padding: 6px 10px;
+  background: #f2f8f6;
+  border-radius: 7px;
+}
+.smChange span {
+  padding: 0 4px;
+}
+.smPolicy {
+  font-size: 12px;
+  color: #587078;
+  margin-top: 14px;
+}
+.smPolicy summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.smPolicy p {
+  margin-top: 6px;
+}
+.smBottom {
+  border-top: 1px solid #dfebec;
+  padding: 13px 23px;
+  background: #fafdfd;
+  color: #516c71;
+  font-size: 13px;
+}
+.smBottom [role] {
+  font-weight: 600;
+  color: #924526;
+}
+.smActs {
+  gap: 6px;
+  flex: none;
+}
+.soChoice {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4a5f69;
+  background: #f0f6f7;
+  padding: 10px 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+.soChoice[data-ota="true"] {
+  background: #e7f0ff;
+  color: #244f95;
+}
+.soChoice small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.soChoice label {
+  flex: 1;
+  min-width: min(100%, 240px);
+}
+.tm.calendar .rg.cal17 .bar .soTag {
+  background: #2d5388;
+  color: white;
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font: 700 10px/1.35 Arial;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.tm.calendar .rg.cal17 .bar .soTag.soHotel {
+  background: #66411b;
+  color: white;
+}
+.tm.calendar .rg.cal17 .bar i.soDot {
+  background: #2750a0;
+  height: 7px;
+  width: 7px;
+}
+.tm.calendar .rg.cal17 .bar[data-ota] .calPrice em {
+  color: #214582;
+}
+.tm .stPage.soPage .soSummary {
+  background: #103e47;
+  color: white;
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  font-size: 17px;
+}
+.tm .stPage.soPage .soSummary p {
+  color: #c6e5e3;
+  margin-top: 6px;
+}
+.soRow {
+  margin: 9px 0;
+  padding: 14px 18px;
+  border: 1px solid #d9e7e7;
+  border-radius: 14px;
+  background: white;
+  flex-wrap: wrap;
+}
+.soRow > div {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.soRow summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #11685e;
+}
+.tm .soPage .soRow h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.tm .soPage .soRow button[aria-pressed="false"] {
+  background: #04786c;
+  color: white;
+}
+@media (max-width: 720px) {
+  dialog.smRoot {
+    margin: auto auto 0;
+    width: 100%;
+    max-height: 96dvh;
+    border-radius: 18px 18px 0 0;
+  }
+  .smRoot .smHeading {
+    padding: 12px 13px;
+  }
+  .smHeading h2 {
+    font-size: 18px;
+  }
+  .smRoot .smScroll {
+    padding: 12px;
+  }
+  .smRoot .smSearch {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .smRoot .smSearch label:first-child,
+  .smRoot .smSearch button {
+    grid-column: span 2;
+  }
+  .smRoot label select,
+  .smRoot label input {
+    font-size: 16px;
+    padding: 6px;
+  }
+  .smTabs {
+    gap: 15px;
+  }
+  .smRoot .smTabs button {
+    font-size: 13px;
+  }
+  .smRoot .smResult {
+    padding: 11px;
+  }
+  .smRoot .smResult h3 {
+    font-size: 17px;
+  }
+  .smBottom {
+    padding: 10px 12px calc(11px + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .smActs {
+    width: 100%;
+  }
+  .smActs:empty {
+    display: none;
+  }
+  .smActs button {
+    flex: auto;
+  }
+  .soRow button {
+    width: 100%;
+  }
+  .soPage .stFind {
+    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .tm.calendar .rg.cal17 .strip .filters button.smEntry {
+    padding: 5px 7px;
+    gap: 3px;
+  }
+}

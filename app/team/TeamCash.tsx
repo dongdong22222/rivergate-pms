@@ -1,4 +1,5 @@
 "use client";
+import { ota, mode, sourceKey } from "./smart/payment";
 import { useState } from "react";
 import { ReceiveSetup } from "./qr/TransferView";
 import type { Bank, Receive } from "./qr/transfer";
@@ -70,7 +71,7 @@ export default function Cash({
     [busy, L] = useState(false),
     [img, P] = useState(""),
     [fileKey, K] = useState(0);
-  const order = orders.find((o) => o.id === id && active(o));
+  const order = orders.find((o) => o.id === id && active(o) && !ota(o));
   const outstanding = order ? order.gross - order.paid : 0;
   const wait = pending(rows, id),
     available = outstanding - wait;
@@ -207,6 +208,13 @@ export default function Cash({
                 const o = orders.find(
                   (o) => o.id === e.target.value && active(o),
                 );
+                if (
+                  o &&
+                  mode(o) === "hotel" &&
+                  sourceKey(o.source) === "Expedia" &&
+                  method === "OTA thu hộ"
+                )
+                  M(methods[0]);
                 const rest = o ? o.gross - o.paid - pending(rows, o.id) : 0;
                 A(transfer && rest > 0 ? String(rest) : "");
                 N("");
@@ -220,6 +228,7 @@ export default function Cash({
                 .filter(
                   (o) =>
                     active(o) &&
+                    !ota(o) &&
                     (o.id === id ||
                       [o.id, o.name, o.phone]
                         .join(" ")
@@ -268,9 +277,17 @@ export default function Cash({
                   X("");
                 }}
               >
-                {methods.map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
+                {methods
+                  .filter(
+                    (m) =>
+                      m !== "OTA thu hộ" ||
+                      !order ||
+                      mode(order) !== "hotel" ||
+                      sourceKey(order.source) !== "Expedia",
+                  )
+                  .map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
               </select>
             </label>
             <label>

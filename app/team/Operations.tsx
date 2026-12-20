@@ -1,4 +1,5 @@
 "use client";
+import { ota } from "./smart/payment";
 import { useMemo, useState, useRef } from "react";
 import { add, type Order } from "../schedule";
 import { dateLabel as date, vnd } from "./ledger";
@@ -249,7 +250,11 @@ export default function Operations({
         </td>
         <td className="opMoney">
           <b className={amount ? "opAmber" : "opGreen"}>
-            {amount ? vnd(amount) : "Đã đủ"}
+            {!isHost && ota(b)
+              ? "OTA thu · Không thu khách"
+              : amount
+                ? vnd(amount)
+                : "Đã đủ"}
           </b>
           {pending > 0 && <small>Chờ duyệt {vnd(pending)}</small>}
         </td>

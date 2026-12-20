@@ -1,3 +1,4 @@
+import { ota, payLabel, sourceKey, mode } from "./smart/payment";
 import { memo, type Dispatch, type SetStateAction } from "react";
 import {
   type Unit,
@@ -194,8 +195,8 @@ function RoomLines({
                   const a = Math.max(0, nights(start, s.start)),
                     w =
                       (Math.min(days.length, nights(start, s.end)) - a) * zoom;
-                  const due = b.gross - b.paid,
-                    wait = pending.get(b.id) || 0;
+                  const wait = pending.get(b.id) || 0,
+                    due = ota(b) ? 0 : Math.max(0, b.gross - b.paid - wait);
                   const info = [
                     b.name,
                     b.id,
@@ -205,7 +206,7 @@ function RoomLines({
                     b.arrival,
                     b.source,
                     cash(b.gross),
-                    due ? "Còn " + cash(due) : "Đã đủ",
+                    payLabel(b, wait),
                     b.printed ? "Đã in" : "Chưa in",
                     b.note,
                   ]
@@ -222,6 +223,7 @@ function RoomLines({
                         (s.end > end ? " after" : "")
                       }
                       aria-label={info}
+                      data-ota={ota(b) || undefined}
                       data-stay={s.id}
                       data-state={s.cost ? "host" : statuses.indexOf(b.status)}
                       draggable={drag}
@@ -262,6 +264,14 @@ function RoomLines({
                           />
                         )}
                       <span className="calName">
+                        {ota(b) && w >= 60 && (
+                          <span className="soTag">OTA</span>
+                        )}
+                        {w >= 80 &&
+                          mode(b) === "hotel" &&
+                          sourceKey(b.source) === "Expedia" && (
+                            <span className="soTag soHotel">Quầy</span>
+                          )}
                         {b.locked ? "▣ " : ""}
                         {w < 45
                           ? b.locked
@@ -284,15 +294,25 @@ function RoomLines({
                             !due ? "ok" : s.end <= tomorrow ? "late" : ""
                           }
                         >
-                          {due ? "Còn " + money.format(due) + "đ" : "✓ Đủ"}
-                          {wait > 0 ? " · Chờ " + cash(wait) : ""}
+                          {ota(b)
+                            ? "Không thu khách"
+                            : due
+                              ? "Còn " + money.format(due) + "đ"
+                              : wait
+                                ? "Đợi duyệt"
+                                : "✓ Đủ"}
+                          {wait > 0
+                            ? " · " + (due ? "Chờ " : "") + cash(wait)
+                            : ""}
                         </em>{" "}
                         · {b.source} · {cash(b.gross)}
                       </span>
                       {w < 175 && (
                         <i
                           aria-hidden="true"
-                          className={due ? "unpaid" : "paid"}
+                          className={
+                            ota(b) ? "soDot" : due || wait ? "unpaid" : "paid"
+                          }
                         />
                       )}
                     </button>

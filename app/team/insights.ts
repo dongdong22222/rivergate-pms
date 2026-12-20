@@ -1,3 +1,4 @@
+import { dueGuest } from "./smart/payment";
 import type { Board, Member, Room } from "./model";
 import { add, nights, type Order } from "../schedule";
 import { approved, vnDay, waiting } from "./ledger";
@@ -328,7 +329,7 @@ export function balances(board: Board) {
       [];
   for (const o of board.orders) {
     if (o.status === "Đã hủy") continue;
-    if (o.gross > o.paid)
+    if (dueGuest(o) > 0)
       guests.push({ code: o.id, source: o.source, amount: o.gross - o.paid });
     for (const s of o.stays)
       if (s.cost > s.sent) {
