@@ -260,7 +260,7 @@ export function Register({ orders, rooms, today, focus, open, save }: Props) {
           <div className="stInfo">
             <div>
               <span>
-                {o.id} &nbsp;·&nbsp; {o.guests} khách
+                {o.id} &nbsp;·&nbsp; {o.guests ? o.guests + " khách" : "Chưa rõ số khách"}
               </span>
               <h2>{o.name}</h2>
               <p>

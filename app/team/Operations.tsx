@@ -211,7 +211,7 @@ export default function Operations({
             ),
           ),
         ].join(", ")
-      : b.source + " · " + b.guests + " khách";
+      : b.source + " · " + (b.guests ? b.guests + " khách" : "Chưa rõ số khách");
     const due = amount - pending;
     return (
       <tr key={job === "used" ? t.id : b.id}>

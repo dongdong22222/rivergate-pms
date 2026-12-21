@@ -1,3 +1,5 @@
+import { plan } from "../ota-sync/worker";
+import { extract, makeOrders } from "../../team/noburi/normalize";
 import { solve, relocated } from "../../team/smart/engine";
 import {
   type Managed,
@@ -141,6 +143,8 @@ export async function POST(req: Request) {
           (k !== "expenses" || me.role === "accountant"));
     if (p.op === "ping") return Response.json({ rev, me, today: vnDay() });
     const stale = "Dữ liệu vừa thay đổi. Tải lại bản chung trước khi lưu.";
+    if (p.op === "noburiAuto" || p.op === "noburiPage")
+      throw new Denied("Đã chuyển sang kết nối Chrome. Không sử dụng lịch máy chủ hoặc JWT Noburi.");
     guard(p.op === "read" || p.rev === rev, stale);
     const { data: state, error } = await db.rpc("rvg_team_read");
     guard(!error && state, "Chưa đọc được dữ liệu nhóm.");
@@ -148,6 +152,24 @@ export async function POST(req: Request) {
     const b = unpack(state.rows);
     const stamp = new Date().toISOString(),
       today = vnDay(stamp);
+    if (p.op === "noburiChrome") {
+      guard(admin && rev && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
+      guard(typeof p.since === "string" && Number.isFinite(Date.parse(p.since)) &&
+        Date.parse(p.since) <= Date.parse(stamp), "Mốc đồng bộ không hợp lệ.");
+      const raw = p.batch;
+      guard(raw && Array.isArray(raw.items) && raw.items.length <= 2000 &&
+        [raw.pages, raw.deluxe, raw.invalid].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 6000) &&
+        raw.pages >= 1 && raw.pages <= 120, "Dữ liệu Chrome không hợp lệ.");
+      const checked = extract({bookings: raw.items});
+      guard(checked.items.length === raw.items.length, "Có đơn ngoài phạm vi.");
+      const {added, stats} = plan({items: checked.items, pages: raw.pages, deluxe: raw.deluxe, invalid: raw.invalid}, b.orders, p.since, new Date(stamp));
+      if (!added.length) return Response.json({rev, stats}, {headers:{"Cache-Control":"no-store"}});
+      b.orders.push(...added);
+      valid(b);
+      const out = await db.rpc("rvg_team_commit", {expected: rev, who: user.id, operation: "noburiChrome", changes: added.map(o=>({kind:"orders",k:o.id,body:o}))});
+      guard(!out.error, out.error?.message.includes("RVG_STALE") ? stale : "Chưa lưu được đơn OTA.");
+      return Response.json({rev:out.data,stats}, {headers:{"Cache-Control":"no-store"}});
+    }
     const ensureOpen = (day: string) =>
       guard(
         closeFor(b.closings, day)?.kind !== "close",
@@ -283,6 +305,9 @@ export async function POST(req: Request) {
       }
       if (!can("host") && !can("settle")) b.hosts = [];
       if (!can("settle")) b.hostPays = [];
+      if (!admin)
+        for (const o of b.orders)
+          if(o.noburi) o.noburi={id:0,key:"",signature:"",auto:o.noburi.auto,channel:o.noburi.channel,code:o.noburi.code};
       if (!can("approve"))
         for (const o of b.orders) Reflect.deleteProperty(o, "otaTrail");
       if (!can("status"))
@@ -410,7 +435,17 @@ export async function POST(req: Request) {
         day: today,
         rev: rev + 1,
       };
-      if (p.op === "smartPlan") {
+      if (p.op === "noburiImport") {
+        guard(admin && p.confirm===true && p.postDay===today,"Chỉ Admin được nhập. Hãy tải lại lịch nếu đã sang ngày mới.");
+        let additions:Order[];
+        try{ additions=makeOrders(p.rows,p.choices,b.orders,today); }
+        catch{throw new Denied("Đã dừng nhập. Kiểm tra đơn trùng, giá, thông tin khách hoặc tải lại bản chung.");}
+        for(const item of additions){
+          const problem=protectPayment(item,undefined,true,0);
+          guard(!problem,problem);
+          b.orders.push(item);
+        }
+      } else if (p.op === "smartPlan") {
         guard(can("assign"), "Cần quyền Xếp căn.");
         guard(p.postDay === today, "Đã sang ngày mới. Hãy tải lại lịch.");
         guard(
@@ -472,6 +507,12 @@ export async function POST(req: Request) {
         guard(Array.isArray(p.orders) && p.orders.length > 0);
         for (const o of p.orders as Order[]) {
           const prev = b.orders.find((x) => x.id === o.id);
+          // External identities are server-managed, also during drag, split and undo.
+          delete o.noburi;
+          if (prev?.noburi) {
+            o.noburi=prev.noburi;
+            guard(prev.guests===0||o.guests>0,"Cần giữ số khách đã xác nhận.");
+          }
           guard(
             /^RG[0-9]+$/.test(o.id) &&
               money(o.gross) &&

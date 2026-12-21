@@ -1,0 +1,376 @@
+.tm .rgInbox {
+  color: #133b40;
+  max-width: 1420px;
+  padding: 24px 20px 88px;
+  margin: auto;
+  font:
+    15px/1.5 "Segoe UI",
+    Arial,
+    sans-serif;
+  --rim: #d8e6e6;
+}
+.rgInbox h1 {
+  font-size: 30px;
+  line-height: 1.25;
+  margin: 4px 0;
+  letter-spacing: -0.7px;
+  color: #103d44;
+}
+.rgInbox p {
+  margin: 6px 0 18px;
+  color: #536d71;
+}
+.riTop,
+.riActions,
+.riBar,
+.riTabs,
+.riNotice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.riTop,
+.riNotice {
+  justify-content: space-between;
+}
+.riTop small {
+  font-weight: 700;
+  color: #016f62;
+  letter-spacing: 0.65px;
+}
+.tm .rgInbox button,
+.tm .rgInbox input:not([type="checkbox"]) {
+  appearance: none;
+  box-sizing: border-box;
+  border: 1px solid var(--rim);
+  border-radius: 9px;
+  padding: 10px 13px;
+  color: #20474c;
+  background: #fff;
+  font:
+    600 14px/1.25 "Segoe UI",
+    Arial,
+    sans-serif;
+  max-width: 100%;
+  min-width: 0;
+}
+.tm .rgInbox button:hover {
+  background: #e3f5ef;
+}
+.tm .rgInbox button.riPrimary {
+  background: #067669;
+  color: white;
+  border-color: #067669;
+}
+.tm .rgInbox button.riPrimary:hover {
+  background: #00594e;
+}
+.riEmpty,
+.riCards > div,
+.riPanel {
+  background: white;
+  border: 1px solid var(--rim);
+  border-radius: 16px;
+  box-shadow: 0 5px 16px #133b4004;
+}
+.riEmpty {
+  padding: 60px 20px;
+  text-align: center;
+}
+.riEmpty h2 {
+  font-size: 22px;
+  margin: 14px auto 6px;
+}
+.riEmpty > div {
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+  background: #ddf5ef;
+  color: #006857;
+  font-size: 32px;
+  margin: auto;
+}
+.riNotice {
+  background: #def5ed;
+  color: #116a5c;
+  margin: 12px 0;
+  border-radius: 10px;
+  padding: 12px;
+}
+.riNotice.warn {
+  background: #fff2d8;
+  color: #77420e;
+}
+.riCards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.riCards > div {
+  padding: 15px 18px;
+}
+.riCards > div:first-child {
+  background: #0d4147;
+  color: #fff;
+}
+.riCards span {
+  font-size: 14px;
+}
+.riCards strong {
+  font-size: 28px;
+  display: block;
+}
+.riSource,
+.riHelp {
+  font-size: 13px;
+}
+.riTabs,
+.riBar {
+  padding: 12px 16px;
+}
+.tm .rgInbox .riTabs button {
+  border-color: transparent;
+  padding: 8px 10px;
+}
+.tm .rgInbox .riTabs button[aria-pressed="true"] {
+  background: #dff5ed;
+  color: #005e51;
+}
+.riTabs input,
+.riBar strong {
+  margin-left: auto;
+}
+.riHelp {
+  padding: 10px 17px;
+  background: #f1f7f8;
+  color: #405f64;
+}
+.riBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+  border-bottom: 1px solid var(--rim);
+}
+.riBar strong {
+  font-size: 14px;
+}
+.riRows {
+  overflow: auto;
+  max-height: 60vh;
+  padding: 0 12px 12px;
+  overscroll-behavior: contain;
+}
+.riLine {
+  display: grid;
+  grid-template-columns: 1fr 2.3fr 1.7fr 1.05fr 1.65fr;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 6px;
+  border-bottom: 1px solid #e5efef;
+  overflow-wrap: anywhere;
+}
+.riLine[data-active="true"] {
+  background: #ecfaf5;
+}
+.riLine small {
+  display: block;
+  color: #506b70;
+  font-size: 12.5px;
+  margin: 3px 0;
+}
+.riLine [data-warn="true"] small {
+  color: #944b07;
+  font-weight: 600;
+}
+.riChip {
+  display: inline-block;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 3px 8px;
+  background: #e3eeff;
+  color: #164994;
+}
+.riChip[data-channel="Expedia"] {
+  background: #d7f4e4;
+  color: #085c36;
+}
+.tm .rgInbox .riLine input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 7px 8px;
+}
+.riLine label {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.riLine input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #007766;
+}
+.rgInbox .riBlank {
+  padding: 35px;
+  text-align: center;
+}
+@media (max-width: 850px) {
+  .tm .rgInbox {
+    padding: 12px 6px 110px;
+    font-size: 14px;
+  }
+  .riCards,
+  .riLine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .riCards > div {
+    padding: 9px 12px;
+  }
+  .riCards strong {
+    font-size: 24px;
+  }
+  .riTabs,
+  .riBar {
+    padding: 10px;
+    gap: 6px;
+  }
+  .riTabs input,
+  .riBar strong {
+    margin: 0;
+    width: 100%;
+  }
+  .riRows {
+    padding: 6px;
+  }
+  .riLine > div:last-child {
+    grid-column: 1/-1;
+  }
+  .riLine {
+    align-items: start;
+    padding: 12px 8px;
+  }
+  .riLine label {
+    justify-content: flex-end;
+  }
+  .riTop h1 {
+    font-size: 25px;
+  }
+  .tm .rgInbox button {
+    font-size: 13px;
+    padding: 9px;
+  }
+  .tm .rgInbox input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+  .riBar {
+    position: static;
+  }
+  .riRows {
+    max-height: none;
+  }
+}
+.tm .riBot {
+  margin: 16px 0 20px;
+  padding: 19px 21px;
+  background: white;
+  border: 1px solid #cbe2df;
+  border-radius: 15px;
+  box-shadow: 0 3px 14px #12494205;
+}
+.riBot h2 {
+  font:
+    700 21px/1.3 "Segoe UI",
+    Arial,
+    sans-serif;
+  margin: 4px 0;
+  color: #143b42;
+}
+.riBot h2 span {
+  display: inline-block;
+  vertical-align: middle;
+  background: #eef3f5;
+  color: #425b62;
+  padding: 5px 9px;
+  font:
+    600 13px "Segoe UI",
+    sans-serif;
+  border-radius: 20px;
+}
+.riBot h2 span[data-on="true"] {
+  background: #d4f8e6;
+  color: #07654e;
+}
+.riBot .riActions select {
+  border: 1px solid #cbe2df;
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: white;
+  font:
+    600 15px "Segoe UI",
+    Arial,
+    sans-serif;
+  width: auto;
+  min-height: 38px;
+  color: #173f45;
+}
+.riBot p {
+  margin: 7px 0 0;
+}
+.riFigures {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 14px;
+  background: #f1f8f7;
+  border-radius: 12px;
+  padding: 14px 16px;
+  gap: 14px;
+  font-size: 13px;
+  color: #426166;
+}
+.riFigures strong {
+  display: block;
+  font-size: 18px;
+  color: #104f50;
+  font-variant-numeric: tabular-nums;
+}
+.riCaution,
+.riCheck {
+  background: #fff5df;
+  color: #7c480c;
+  padding: 10px 14px;
+  margin-top: 12px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.riCheck summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.riCheck div,
+.riCheck button {
+  margin-top: 9px;
+}
+.riBot button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (max-width: 740px) {
+  .tm .riBot {
+    padding: 13px;
+  }
+  .riFigures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    padding: 10px;
+  }
+  .riFigures strong {
+    font-size: 16px;
+  }
+  .riBot h2 {
+    font-size: 19px;
+  }
+}

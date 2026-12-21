@@ -125,6 +125,7 @@ export function indexSchedule(
           b.id,
           b.source,
           b.phone,
+          b.noburi?.code || "",
           ...b.stays.map((s) => units.get(s.room)?.code),
         ].join(" "),
       ),

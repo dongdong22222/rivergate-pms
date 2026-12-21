@@ -1167,6 +1167,7 @@ export default function Planner({
                                       ? " · Đã trả căn"
                                       : ""}
                                     {ota(b) ? " · OTA thu" : ""}
+                                    {b.noburi && !b.guests ? " · Chưa rõ số khách" : ""}
                                     {b.locked ? " · Đã khóa" : ""}
                                   </div>
                                   {can("settle") && s.cost > 0 && (
@@ -1491,7 +1492,8 @@ export default function Planner({
                   }}
                 />
               )}
-            {original &&
+            {edit.noburi && <div style={{marginBlock:8, color:"#11685c"}}>Noburi · {edit.noburi.channel} · {edit.noburi.code}{!edit.guests && " · Chưa rõ số khách. Điền trước khi nhận căn hoặc xuất PDF."}</div>}
+            {original && original.guests > 0 &&
               ["Đã xác nhận", "Đã check-in", "Đã check-out"].includes(
                 original.status,
               ) &&
@@ -1535,7 +1537,7 @@ export default function Planner({
                           ? !!original && !can("price")
                           : !can("booking"))
                       }
-                      required={[0, 2, 3, 4].includes(i)}
+                      required={[0, 2, 3, 4].includes(i) && !(i===2 && edit.noburi && original?.guests===0)}
                       type={
                         [
                           "text",
@@ -1550,7 +1552,8 @@ export default function Planner({
                       }
                       min={i === 2 ? 1 : 0}
                       list={i === 3 ? "sources" : undefined}
-                      value={edit[k]}
+                      value={k==="guests" && !edit.guests ? "" : edit[k]}
+                      placeholder={k==="guests" && edit.noburi ? "Chưa rõ số khách" : undefined}
                       onChange={(e) =>
                         amend({
                           [k]: [2, 4, 5].includes(i)

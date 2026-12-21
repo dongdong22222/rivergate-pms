@@ -1,4 +1,6 @@
 "use client";
+import Inbox from "./noburi/Inbox";
+import {bridge} from "./noburi/chrome";
 import { Ota } from "./smart/Ota";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { db } from "../Access";
@@ -362,7 +364,16 @@ export default function Team() {
               return;
             }
             fetched = String(latest.rev) + latest.today;
-            observe(latest);
+            // Only merge brand new OTA records on an idle calendar. Preserve open bookings and drafts.
+            const oldIds=new Set(state!.board.orders.map(o=>o.id));
+            const added=latest.board.orders.filter(o=>!oldIds.has(o.id));
+            if(latest.today===state?.today && added.length && added.every(o=>o.noburi?.auto) &&
+              document.querySelector(".tm.pmsShell.calendar") &&
+              !document.querySelector(".shade,dialog[open],[role=dialog],.tm .veil") &&
+              !document.activeElement?.matches("input,textarea,select,[contenteditable=true]") &&
+              JSON.stringify({...latest.board,orders:latest.board.orders.filter(o=>oldIds.has(o.id))})===JSON.stringify(state.board)){
+              S(latest);observe(null);X(false);M("Đã lưu · "+added.length+" đơn OTA mới trong Chờ xếp");
+            } else observe(latest);
           } catch {
             if (live) M("Chưa cập nhật được thông báo. Đang thử lại.");
           } finally {
@@ -386,6 +397,35 @@ export default function Team() {
       window.removeEventListener("focus", ping);
     };
   }, [state]);
+  // Independent of the active screen: submit only through the authenticated Admin REM tab.
+  const otaActor=state?.me.role==="admin"&&state.me.enabled?state.me.user_id:"";
+  useEffect(()=>{
+    if(!otaActor)return;
+    let ended=false,running=false;
+    const tick=async()=>{
+      if(ended||running||lock.current)return;
+      running=true;
+      let receipt="";
+      try{
+        const reply=await bridge(otaActor,"tick");
+        if(ended||!reply.batch||!reply.receipt||!reply.state?.since)return;
+        receipt=reply.receipt;
+        const ping=await request({op:"ping"});
+        if(ended||ping.me.user_id!==otaActor||ping.me.role!=="admin"||!ping.me.enabled)throw Error("Quyền Admin đã đổi.");
+        const verified=await bridge(otaActor,"check",{receipt});
+        if(ended||!verified.valid)return;
+        const result=await request({op:"noburiChrome",rev:ping.rev,batch:reply.batch,since:reply.state.since});
+        const s=result.stats;
+        await bridge(otaActor,"done",{receipt,ok:true,added:s.added,review:s.review+s.invalid+s.unknown,changes:s.changed});
+      }catch(e){
+        if(receipt)try{await bridge(otaActor,"done",{receipt,ok:false,issue:e instanceof Error&&e.message.includes("vừa thay đổi")?"stale":"rem"})}catch{}
+      }finally{running=false;}
+    };
+    void tick();
+    const timer=setInterval(tick,15000);
+    window.addEventListener("rem-ota-wake",tick);window.addEventListener("focus",tick);
+    return()=>{ended=true;clearInterval(timer);window.removeEventListener("rem-ota-wake",tick);window.removeEventListener("focus",tick)};
+  },[otaActor]);
   const send: Send = async (p) => {
     if (stale || lock.current) return false;
     return load(p);
@@ -495,6 +535,7 @@ export default function Team() {
   };
   const tabs = [
     "Lịch",
+    admin && "Nhận đơn OTA",
     "Tổng quan",
     can("status") && "Lưu trú",
     (can("host") || can("settle")) && "Host",
@@ -640,6 +681,7 @@ export default function Team() {
           preview={(qr) => request({ op: "previewQR", rev, ...qr })}
         >
           <div className="stage">
+            {tab === "Nhận đơn OTA" && admin && <Inbox actor={state.me.user_id} orders={b.orders} today={state.today} disabled={busy||stale} send={send} calendar={()=>chooseTab("Lịch")}/>}
             {tab === "Đối soát OTA" &&
               (admin || (me.role === "accountant" && can("approve"))) && (
                 <Ota

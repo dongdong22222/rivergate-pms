@@ -19,6 +19,8 @@ export type Stay = {
   sent: number;
 };
 export type Order = {
+  collectBy?: "hotel" | "ota";
+  noburi?: { id: number; key: string; code: string; channel: string; signature: string; auto?: boolean; createdAt?: string };
   id: string;
   name: string;
   phone: string;
@@ -48,9 +50,11 @@ export function validate(list: Order[], rooms: Unit[]) {
       !b.name.trim() ||
       !b.source.trim() ||
       !Number.isSafeInteger(b.guests) ||
-      b.guests < 1
+      (b.guests < 1 && !(b.guests === 0 && b.noburi))
     )
       return "Kiểm tra tên khách, nguồn và số khách.";
+    if (b.noburi && !b.guests && (b.status === "Đã check-in" || b.status === "Đã check-out"))
+      return "Mở đơn và nhập số khách trước khi nhận hoặc trả căn.";
     if (b.paid > b.gross) return "Đã thu vượt tổng Gross.";
     for (const s of b.stays) {
       if (!s.start || !s.end || !(nights(s.start, s.end) > 0))

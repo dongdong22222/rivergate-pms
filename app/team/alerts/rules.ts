@@ -176,6 +176,9 @@ export function notices(b: Board, me: Member, today: string, time: string) {
         order: o.id,
         tab: "Lịch",
       });
+    if (ops && !out && o.noburi?.auto && start>soon && o.stays.some(s=>!s.room && s.end>today)) {
+      task("ota-wait", o.source + " · Đơn tự động chờ xếp",start,1);
+    }
     if (ops && !out) {
       const missing = o.stays
         .filter((s) => !s.room && s.start <= soon && s.end > today)
