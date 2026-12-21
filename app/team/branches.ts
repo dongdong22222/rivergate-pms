@@ -22,23 +22,30 @@ export const isBranch=(v:unknown):v is Branch=>v==="rem"||v==="refined";
 export function orderBranch(o:Order,rooms:Unit[]):Branch{
  if(o.noburi)return "refined";
  if(isBranch(o.branch))return o.branch;
- const assigned=o.stays.filter(s=>s.room).map(s=>rooms.find(r=>r.id===s.room));
+ const assigned=o.stays.filter(s=>s.room).map(s=>rooms.find(r=>r.id===s.room)).filter(r=>r?.kind==="internal");
  return assigned.length>0&&assigned.every(r=>r&&roomBranch(r)==="refined")?"refined":"rem";
 }
 export function stayBranch(s:Stay,o:Order,rooms:Unit[]):Branch{
  const r=s.room?rooms.find(r=>r.id===s.room):undefined;
- return r?roomBranch(r):orderBranch(o,rooms);
+ return r?.kind==="internal"?roomBranch(r):orderBranch(o,rooms);
 }
 export function crossOrder(o:Order,rooms:Unit[]){
  const owner=orderBranch(o,rooms);return o.stays.some(s=>stayBranch(s,o,rooms)!==owner);
 }
-export function scopedBoard(b:Board,view:BranchView):Board{
+// Host units are shared inventory. Other-branch Host stays are visible in the
+// calendar as read-only occupancy, never as another reservation in the queue.
+export function scopedBoard(b:Board,view:BranchView,showSharedOccupancy=true):Board{
  if(view==="all")return b;
- const rooms=b.rooms.filter(r=>roomBranch(r)===view);
- const orders=b.orders.flatMap(o=>{
-   const stays=o.stays.filter(s=>stayBranch(s,o,b.rooms)===view);
+ const rooms=b.rooms.filter(r=>r.kind==="external"||roomBranch(r)===view);
+ const shared=new Set(rooms.filter(r=>r.kind==="external").map(r=>r.id));
+ const orders=b.orders.flatMap((o):Order[]=>{
+   const owner=orderBranch(o,b.rooms);
+   const own=o.stays.filter(s=>stayBranch(s,o,b.rooms)===view);
+   const other=showSharedOccupancy&&owner!==view?o.stays.filter(s=>shared.has(s.room)):[];
+   const stays=[...own,...other];
    if(!stays.length)return [];
-   return stays.length!==o.stays.length||crossOrder(o,b.rooms)?[{...o,locked:true,stays}]:[o];
+   if(!own.length)return [{...o,locked:true,branchProjection:true,sharedHostBlock:owner,stays}];
+   return stays.length!==o.stays.length||crossOrder(o,b.rooms)||other.length?[{...o,locked:true,branchProjection:true,stays}]:[o];
  });
  return {...b,rooms,orders};
 }

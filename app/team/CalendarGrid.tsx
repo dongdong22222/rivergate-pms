@@ -267,7 +267,7 @@ function RoomLines({
                       (Math.min(days.length, nights(start, s.end)) - a) * zoom;
                   const wait = pending.get(b.id) || 0,
                     due = ota(b) ? 0 : Math.max(0, b.gross - b.paid - wait);
-                  const info = [
+                  const info = b.sharedHostBlock ? ("Host đã giữ · "+(b.sharedHostBlock==="rem"?"REM":"Refined Saigon")+" · "+date(s.start)+" → "+date(s.end)) : [
                     b.name,
                     b.id,
                     r.code,
@@ -294,7 +294,8 @@ function RoomLines({
                         (s.end > end ? " after" : "")
                       }
                       aria-label={info}
-                      data-ota={ota(b) || undefined}
+                      data-ota={!b.sharedHostBlock && (ota(b) || undefined)}
+                      data-shared-host={b.sharedHostBlock||undefined}
                       data-stay={s.id}
                       data-rg-tone={stayTone(b, r)}
                       draggable={drag}
@@ -334,7 +335,7 @@ function RoomLines({
                             }}
                           />
                         )}
-                      <span className="calName">
+                      {b.sharedHostBlock?<span className="calName">▣ Host · {b.sharedHostBlock==="rem"?"REM":"Refined"}</span>:<span className="calName">
                         <StayFlag status={b.status} />
                         {ota(b) && w >= 60 && (
                           <span className="soTag">OTA</span>
@@ -354,7 +355,8 @@ function RoomLines({
                                 .at(-1)
                                 ?.slice(0, w < 32 ? 1 : 2)
                           : b.name}
-                      </span>
+                      </span>}
+                      {!b.sharedHostBlock&&<>
                       <span className="calMeta">
                         {b.arrival && b.arrival + " · "}
                         {b.printed ? "Đã in" : "Chưa in"}
@@ -387,6 +389,7 @@ function RoomLines({
                           }
                         />
                       )}
+                      </>}
                     </button>
                   );
                 })}

@@ -446,14 +446,14 @@ export default function Team() {
     () =>
       state && overviewDay && (tab === "Lịch" || tab === "Tổng quan")
         ? operations(
-            scoped!,
+            scopedBoard(state.board,branchView,false),
             overviewDay,
             awaiting,
             state.me.role === "admin" ||
               state.me.permissions.includes("settle"),
           )
         : null,
-    [state, scoped, overviewDay, awaiting, tab],
+    [state, branchView, overviewDay, awaiting, tab],
   );
   useEffect(() => {
     if (tab === "Lịch" && target) direct(null);
@@ -695,6 +695,7 @@ export default function Team() {
                 setBranchView(v);direct(null);goTo(null);jumpKey(x=>x+1);
               }}>{BRANCH_NAMES[v]}</button>)}</div>
               <span>{scoped!.rooms.filter(r=>r.kind==="internal").length} căn nội bộ{branchView==="all"?" · Đối chiếu chung":""}</span>
+              {branchView==="refined"&&<span>2PN / 3PN bán OTA, xếp Host · Kho Host dùng chung</span>}
               {tab==="Tổng quan"&&<span>Báo cáo tài chính chung giữ nguyên.</span>}
               {admin&&setup&&!setup.ready&&<button className="branchSetup" disabled={busy||stale||!!setup.issues.length} onClick={()=>confirm("Bổ sung "+setup.missing.length+" mã căn Refined còn thiếu? Giữ mọi booking, mã căn và dữ liệu cũ.")&&void send({op:"branchSetup",confirm:true})}>Xác nhận danh mục Refined ({7-setup.missing.length}/7)</button>}
             </div>}
@@ -769,7 +770,6 @@ export default function Team() {
                 key={branchView+":"+visit}
                 nextOrderId={nextOrderNo(b.orders)}
                 allowSmart={branchView!=="all"}
-                availableKinds={branchView==="refined"?["Studio","Studio sofa"]:undefined}
                 snapshot={snapshot}
                 overview={(k) => {
                   chooseDay("");
@@ -804,7 +804,7 @@ export default function Team() {
                   });
                   if (!changes.length) return true;
                   if(branchView!=="all"&&changes.some(o=>{
-                    const old=b.orders.find(x=>x.id===o.id);return old&&crossOrder(old,b.rooms);
+                    const old=b.orders.find(x=>x.id===o.id);return !!o.branchProjection || (old&&crossOrder(old,b.rooms));
                   })){M("Đơn có chặng giao chi nhánh. Mở Tất cả chi nhánh để sửa đầy đủ.");return false;}
                   return send({ op: "orders", orders: changes,branch:branchView==="all"?undefined:branchView });
                 }}

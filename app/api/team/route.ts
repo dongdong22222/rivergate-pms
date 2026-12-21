@@ -525,6 +525,8 @@ export async function POST(req: Request) {
           const owner=prev?orderBranch(prev,b.rooms):isBranch(p.branch)?p.branch:"rem";
           if(isBranch(p.branch)&&prev)guard(!crossOrder(prev,b.rooms)&&owner===p.branch,"Đơn giao chi nhánh cần mở Tất cả.");
           o.branch=owner;
+          delete o.sharedHostBlock;
+          delete o.branchProjection;
           // External identities are server-managed, also during drag, split and undo.
           delete o.noburi;
           if (prev?.noburi) {
@@ -580,7 +582,6 @@ export async function POST(req: Request) {
           );
           if (!prev && owner==="refined") {
             guard(refinedSetup(b.rooms).ready,"Cần xác nhận danh mục Refined.");
-            guard(o.stays.every(s=>s.type==="Studio"||s.type==="Studio sofa"),"Refined chỉ có Studio và Studio sofa.");
           }
           if (!prev)
             guard(
@@ -655,7 +656,7 @@ export async function POST(req: Request) {
             )
               guard(
                 b.rooms.some(
-                  (r) => r.id === s.room && r.active && !r.maintenance && (s.room===t?.room||roomBranch(r)===owner),
+                  (r) => r.id === s.room && r.active && !r.maintenance && (s.room===t?.room||r.kind==="external"||roomBranch(r)===owner),
                 ),
               );
             if (can("settle"))

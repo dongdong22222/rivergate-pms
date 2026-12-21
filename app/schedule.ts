@@ -20,6 +20,9 @@ export type Stay = {
 };
 export type Order = {
   branch?: "rem" | "refined";
+  /** Client-side occupancy projection only; never saved. */
+  sharedHostBlock?: "rem" | "refined";
+  branchProjection?: true;
   collectBy?: "hotel" | "ota";
   noburi?: { id: number; key: string; code: string; channel: string; signature: string; auto?: boolean; createdAt?: string };
   id: string;

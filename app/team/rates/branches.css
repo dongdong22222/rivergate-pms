@@ -24,3 +24,5 @@
 .tm.calendar>.stage{display:flex;flex-direction:column;min-height:0}
 .tm.calendar>.stage>.branchBar,.tm.calendar>.stage>.branchWarning{flex:none}
 .tm.calendar>.stage>.rg:not(.max){height:auto;min-height:0;flex:1}
+
+.tm.calendar .rg .bar[data-shared-host]{background:#687c81;color:#fff;border-color:#4c6269;cursor:default}

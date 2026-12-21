@@ -245,7 +245,7 @@ export default function Planner({
     () =>
       data.all.filter(
         ({ s, b }) =>
-          (!kind ||
+          !b.sharedHostBlock && (!kind ||
             (kind === "Căn Host"
               ? data.units.get(s.room)?.kind === "external"
               : s.type === kind)) &&
@@ -267,6 +267,8 @@ export default function Planner({
     return { waiting: waiting.size, debt, arrivals, exits };
   }, [focus, scoped]);
   const open = useCallback((b: Order) => {
+    if(b.sharedHostBlock){X("Căn Host đang giữ cho chi nhánh "+(b.sharedHostBlock==="rem"?"REM":"Refined Saigon")+". Chuyển chi nhánh để xem đơn.");return;}
+    if(b.branchProjection){X("Đơn giao chi nhánh. Mở Tất cả chi nhánh để xem và sửa.");return;}
     if (hint.current) hint.current.hidden = true;
     X("");
     E(b);
@@ -378,7 +380,7 @@ export default function Planner({
       return X(
         "Đang chờ kế toán duyệt. Không thể hủy hoặc giảm tiền dưới mức đã gửi.",
       );
-    const msg = validate(next, rooms);
+    const msg = validate(next.filter(o=>!o.branchProjection), rooms);
     if (msg) return X(msg);
     if (!(await commit(next)))
       return X("Chưa lưu. Kiểm tra thông báo phía trên.");
@@ -541,8 +543,8 @@ export default function Planner({
         ? []
         : data.pool.filter(
             (r) =>
-              r.kind === "internal" &&
-              (!kind || kind === r.type) &&
+              (r.kind === "internal" || (r.kind === "external" && kind === "Căn Host")) &&
+              (!kind || kind === r.type || (kind === "Căn Host" && r.kind === "external")) &&
               norm(r.code).includes(term) &&
               !data.byRoom
                 .get(r.id)
@@ -1396,7 +1398,7 @@ export default function Planner({
               assign={can("assign")}
               today={today}
               open={open}
-              quick={K}
+              quick={(o)=>o.sharedHostBlock?X("Căn Host đã giữ ở chi nhánh khác."):K(o)}
               viewport={viewport}
             />
           </div>
