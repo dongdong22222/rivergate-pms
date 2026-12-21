@@ -365,35 +365,46 @@
   outline: 2px solid #16ac92;
   outline-offset: -2px;
 }
-.tm.calendar .cal17 :is(.bar, .calLegend span)[data-state="0"] {
-  --tint: #fff0c7;
-  --edge: #cf9023;
-  --fg: #755006;
+/* Shared channel colors for the grid, daily list and help legend. */
+.tm.calendar .rg.cal17 [data-rg-tone="booking"] {
+  --tint: #c9e2ff;
+  --edge: #2563d5;
+  --fg: #113e7f;
 }
-.tm.calendar .cal17 :is(.bar, .calLegend span)[data-state="1"] {
-  --tint: #daebff;
-  --edge: #468ce3;
-  --fg: #164672;
+.tm.calendar .rg.cal17 [data-rg-tone="agoda"] {
+  --tint: #a9efe9;
+  --edge: #008e93;
+  --fg: #074954;
 }
-.tm.calendar .cal17 :is(.bar, .calLegend span)[data-state="2"] {
-  --tint: #c7f1e5;
-  --edge: #029979;
-  --fg: #095644;
+.tm.calendar .rg.cal17 [data-rg-tone="expedia"] {
+  --tint: #105b3b;
+  --edge: #44c987;
+  --fg: #fff;
 }
-.tm.calendar .cal17 :is(.bar, .calLegend span)[data-state="3"] {
-  --tint: #e4eaf0;
-  --edge: #8a9bae;
-  --fg: #45596d;
+.tm.calendar .rg.cal17 [data-rg-tone="direct"] {
+  --tint: #e4d6ff;
+  --edge: #8451da;
+  --fg: #482280;
 }
-.tm.calendar .cal17 :is(.bar, .calLegend span)[data-state="4"] {
-  --tint: #ffdbe0;
-  --edge: #cf445d;
-  --fg: #852136;
+.tm.calendar .rg.cal17 [data-rg-tone="airbnb"] {
+  --tint: #ffd5e7;
+  --edge: #dc407f;
+  --fg: #81204a;
 }
-.tm.calendar .cal17 :is(.bar, .calLegend span)[data-state="host"] {
-  --tint: #ede0ff;
-  --edge: #965acb;
-  --fg: #583381;
+.tm.calendar .rg.cal17 [data-rg-tone="host"] {
+  --tint: #ffe58b;
+  --edge: #de9700;
+  --fg: #613e00;
+}
+.tm.calendar .rg.cal17 [data-rg-tone="out"] {
+  --tint: #dfe3e8;
+  --edge: #8894a3;
+  --fg: #414d5d;
+}
+.tm.calendar .rg.cal17 [data-rg-tone="other"] {
+  --tint: #f4f7fa;
+  --edge: #34576e;
+  --fg: #1f4154;
 }
 .tm.calendar .rg.cal17 .bar {
   background: var(--tint);
@@ -450,13 +461,13 @@
 .tm.calendar .rg.cal17 .bar em {
   font-style: normal;
   font-weight: 600;
-  color: #8d411f;
+  color: #753712;
 }
 .tm.calendar .rg.cal17 .bar em.late {
-  color: #a32235;
+  color: #901226;
 }
 .tm.calendar .rg.cal17 .bar em.ok {
-  color: #087359;
+  color: #065741;
 }
 .tm.calendar .rg.cal17 .bar .handle {
   background: transparent;
@@ -990,4 +1001,89 @@
   .tm.calendar .rg.cal17 .strip .calNav button {
     font-size: 11px;
   }
+}
+
+/* Check-in is a separate symbol, never a background override. */
+.tm.calendar .rg.cal17 :is(.bar, .queue .qcard) .stayFlag {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  padding: 0;
+  font:
+    800 11px/1 "Segoe UI",
+    Arial,
+    sans-serif;
+  border-radius: 50%;
+  vertical-align: 1px;
+  color: #fff;
+  background: #09604c;
+  box-shadow: 0 0 0 1px #ffffffab;
+}
+.tm.calendar .rg.cal17 :is(.bar, .queue .qcard) .stayFlag[data-icon="!"] {
+  background: #a92337;
+}
+.tm.calendar .rg.cal17 :is(.bar, .queue .qcard) .stayFlag[data-icon="?"] {
+  background: #834700;
+}
+.tm.calendar .rg.cal17 .bar.tiny .stayFlag {
+  position: absolute;
+  margin: 0;
+  top: 1px;
+  left: 3px;
+  height: 9px;
+  width: 9px;
+  font-size: 8px;
+  box-shadow: none;
+}
+.tm.calendar .rg.cal17.dense .bar.tiny:has(.stayFlag) .calName {
+  position: relative;
+  top: 3px;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .calPrice em {
+  color: #fff2bd;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .calPrice em.ok {
+  color: #d4ffe4;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .calPrice em.late {
+  color: #ffdbc9;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .soTag {
+  background: #e4edff;
+  color: #17356d;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .soTag.soHotel {
+  background: #ffe6b5;
+  color: #643608;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] i {
+  box-shadow: 0 0 0 1px #fff;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .stayFlag[data-icon="✓"] {
+  background: #d4ffe4;
+  color: #105b3b;
+}
+.tm.calendar .rg.cal17 .bar[data-rg-tone="expedia"] .handle:after {
+  border-color: #defff1;
+}
+.tm.calendar .rg.cal17 .queue .qcard[data-rg-tone] {
+  border-left-color: var(--edge);
+}
+.tm.calendar .rg.cal17 .queue .qcard[data-rg-tone] .channelName {
+  display: inline-block;
+  background: var(--tint);
+  color: var(--fg);
+  font-weight: 700;
+  margin-right: 3px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tm.calendar .rg.cal17 .calLegend span[data-rg-tone] {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tm.calendar .rg.cal17 .calLegend span[data-rg-tone]:before {
+  box-shadow: inset 0 0 0 1px #11354312;
 }

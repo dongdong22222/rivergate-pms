@@ -46,6 +46,9 @@ import {
   cash,
   norm,
   statuses,
+  calendarTones,
+  stayTone,
+  StayFlag,
   categories,
 } from "./CalendarGrid";
 import "./timeline.css";
@@ -635,6 +638,7 @@ export default function Planner({
     tip.textContent = [
       b.name + "  ·  " + b.id,
       room(s.room)?.code +
+        (room(s.room)?.kind === "external" ? " · Host" : "") +
         "  ·  " +
         b.status +
         "  ·  " +
@@ -984,15 +988,16 @@ export default function Planner({
       )}
       {legend && (
         <div className="calLegend">
-          {statuses
-            .slice(0, 5)
-            .concat("Căn Host")
-            .map((t, i) => (
-              <span key={t} data-state={i === 5 ? "host" : i}>
-                {t}
-              </span>
-            ))}
-          <small>Chấm cam còn thu · Chấm xanh đã đủ · Tồn âm màu tím</small>
+          {calendarTones.map(([tone, label]) => (
+            <span key={tone} data-rg-tone={tone}>
+              {label}
+            </span>
+          ))}
+          <small>✓ Đã check-in · ? Chưa xác nhận · ! Cần xử lý</small>
+          <small>
+            Chấm cam còn thu hoặc chờ duyệt · Xanh lá đã đủ · Xanh dương OTA thu
+            · Tồn âm màu tím
+          </small>
           <small>
             Nhấn / để tìm. Kéo thẻ sang căn khác để đổi căn, kéo mép phải để đổi
             ngày đi. Nhấp phải để mở thao tác nhanh.
@@ -1125,6 +1130,7 @@ export default function Planner({
                               <div className="qwrap" key={s.id}>
                                 <button
                                   className="qcard"
+                                  data-rg-tone={stayTone(b, room(s.room))}
                                   draggable={
                                     !b.locked && !s.sent && can("assign")
                                   }
@@ -1134,7 +1140,10 @@ export default function Planner({
                                   onClick={() => open(b)}
                                 >
                                   <div>
-                                    <strong>{b.name}</strong>
+                                    <strong>
+                                      <StayFlag status={b.status} />
+                                      {b.name}
+                                    </strong>
                                     <small>{b.arrival || "—"}</small>
                                   </div>
                                   <div>
@@ -1150,7 +1159,13 @@ export default function Planner({
                                     {nights(s.start, s.end)} đêm
                                   </div>
                                   <div>
-                                    {b.source} · {b.id}
+                                    <span className="channelName">
+                                      {b.source}
+                                    </span>{" "}
+                                    · {b.id}
+                                    {b.status === "Đã check-out"
+                                      ? " · Đã trả căn"
+                                      : ""}
                                     {ota(b) ? " · OTA thu" : ""}
                                     {b.locked ? " · Đã khóa" : ""}
                                   </div>

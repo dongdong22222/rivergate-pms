@@ -21,6 +21,75 @@ export const norm = (v: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d")
     .replace(/\s/g, "");
+// Display only. Never infer payment collection or checkout from the palette.
+export const calendarTones = [
+  ["booking", "Booking"],
+  ["agoda", "Agoda"],
+  ["expedia", "Expedia / EPX"],
+  ["airbnb", "Airbnb"],
+  ["direct", "Trực tiếp"],
+  ["host", "Host"],
+  ["out", "Đã check-out"],
+  ["other", "Kênh khác"],
+] as const;
+type CalendarTone = (typeof calendarTones)[number][0];
+export function stayTone(
+  booking: Pick<Order, "source" | "status">,
+  unit?: Pick<Unit, "kind">,
+): CalendarTone {
+  // Each segment can be assigned to a different room. Check-in leaves the source intact.
+  if (booking.status === "Đã check-out") return "out";
+  if (unit?.kind === "external") return "host";
+  const key = norm(booking.source).replace(/[^a-z0-9]/g, "");
+  if (/^(host|canhost|nhahost|thuengoai)\d*$/.test(key)) return "host";
+  if (/^(booking(com)?|bkg|bdc)\d*$/.test(key)) return "booking";
+  if (
+    /^(direct(booking)?|tructiep|dattructiep|khachtructiep|walkin|khachle)\d*$/.test(
+      key,
+    )
+  )
+    return "direct";
+  if (/^(aib|aibnb|airb|abnb|airbnb)(com|aib)?\d*$/.test(key)) return "airbnb";
+  if (
+    /^(expedia|expediaepx|epx|exp|epedia)\d*(otacollect|collect|hotelcollect)?$/.test(
+      key,
+    )
+  )
+    return "expedia";
+  switch (sourceKey(booking.source)) {
+    case "Airbnb":
+      return "airbnb";
+    case "Agoda":
+      return "agoda";
+    case "Expedia":
+      return "expedia";
+    default:
+      return "other";
+  }
+}
+
+export function StayFlag({ status }: { status: string }) {
+  const flag =
+    status === "Đã check-in"
+      ? "✓"
+      : status === "Cần xử lý"
+        ? "!"
+        : status === "Chưa xác nhận"
+          ? "?"
+          : "";
+  if (!flag) return null;
+  return (
+    <span
+      className="stayFlag"
+      data-icon={flag}
+      title={status}
+      aria-hidden="true"
+    >
+      {flag}
+    </span>
+  );
+}
+
 export const statuses = [
   "Chưa xác nhận",
   "Đã xác nhận",
@@ -202,6 +271,7 @@ function RoomLines({
                     b.id,
                     r.code,
                     b.status,
+                    r.kind === "external" ? "Căn Host" : "",
                     date(s.start) + " → " + date(s.end),
                     b.arrival,
                     b.source,
@@ -225,7 +295,7 @@ function RoomLines({
                       aria-label={info}
                       data-ota={ota(b) || undefined}
                       data-stay={s.id}
-                      data-state={s.cost ? "host" : statuses.indexOf(b.status)}
+                      data-rg-tone={stayTone(b, r)}
                       draggable={drag}
                       onDragStart={(e) =>
                         e.dataTransfer.setData("text/plain", s.id)
@@ -264,6 +334,7 @@ function RoomLines({
                           />
                         )}
                       <span className="calName">
+                        <StayFlag status={b.status} />
                         {ota(b) && w >= 60 && (
                           <span className="soTag">OTA</span>
                         )}
@@ -285,7 +356,7 @@ function RoomLines({
                       </span>
                       <span className="calMeta">
                         {b.arrival && b.arrival + " · "}
-                        {b.printed ? "✓ In" : "Chưa in"}
+                        {b.printed ? "Đã in" : "Chưa in"}
                         {b.note && " · ✎ " + b.note}
                       </span>
                       <span className="calPrice">
