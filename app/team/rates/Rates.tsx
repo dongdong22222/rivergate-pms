@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {db} from "../../Access";
+import Autopilot from "./Autopilot";
+import type {Proposal as AutoProposal} from "./autopilotModel";
 import {BRANCH_NAMES,orderBranch,roomBranch,type Branch} from "../branches";
 import type {Board} from "../model";
 import {active} from "../../schedule";
@@ -120,6 +122,21 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
   }
   setDraft(next);setSelected([]);setReview(false);setStatus("Đã áp dụng "+changed+" đề xuất AI vào bản nháp."+ (skipped?" Bỏ qua "+skipped+" ô đã thay đổi hoặc không hợp lệ.":"")+" Chưa gửi OTA.");setAiError("");
  }
+ function applyAutopilot(rows:AutoProposal[]){
+  if(loaded!==loadToken){setError("Bản nháp chưa tải xong.");return}
+  const next={...draft},bad={...invalid};let changed=0;
+  for(const p of rows){
+   const k=readKey(p.id);
+   if(!k||k.branch!==branch||k.date<today||p.price===null||p.demand.capacity<1||p.demand.assigned+p.demand.pending>=p.demand.capacity)continue;
+   const current=demandFor(board,branch,k.room,k.date);
+   if(!current.capacity||current.assigned+current.pending>=current.capacity)continue;
+   const item=fromEntry(branch,branch==="refined"?"expedia":"planned",p.price);
+   if(!item||(!next[p.id]&&Object.keys(next).length>=1200))continue;
+   next[p.id]=item;delete bad[p.id];changed++;
+  }
+  setDraft(next);setInvalid(bad);setFrom(today);setRoomFilter("all");setReview(false);setError("");setStatus("Đã chép "+changed+" giá Autopilot vào bản nháp. Chưa gửi OTA.");
+  setTimeout(()=>root.current?.querySelector(".p26-calendar")?.scrollIntoView({behavior:"smooth",block:"start"}),50);
+ }
  function exportCsv(){
   if(!entries.length||invalidCount)return;
   const head=branch==="refined"?["Chi nhánh","Hạng","Ngày","Giá khách Expedia mục tiêu","Giá gốc","Booking ước tính","Expedia CBD ước tính","Expedia Refined ước tính","Khách Booking ước tính","Trạng thái"]:["Chi nhánh","Hạng","Ngày","Giá dự kiến","Trạng thái"];
@@ -132,6 +149,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
   <div className="p26-top"><div><h1>Quản lý giá OTA</h1><p>Soạn giá bán, kiểm tra kênh phân phối và đề xuất AI.</p></div><div className="p26-topactions"><button className="p26-ai" onClick={toggleAI}>✦ Phân tích AI</button><button onClick={exportCsv} disabled={!entries.length||!!invalidCount}>Xuất CSV</button><button className="p26-primary" disabled={!entries.length||!!invalidCount} onClick={openReview}>Xem &amp; xác nhận ({entries.length})</button></div></div>
   <div className="p26-branchbar"><div className="p26-tabs" role="group" aria-label="Chi nhánh">{(["rem","refined"] as const).map(b=><button type="button" disabled={aiBusy} key={b} aria-pressed={branch===b} onClick={()=>changeBranch(b)}><strong>{BRANCH_NAMES[b]}</strong><small>{b==="refined"?"1 giá gốc · 3 kênh":"Chờ kết nối OTA riêng"}</small></button>)}</div><span className="p26-tag">● Bản nháp · chưa gửi OTA</span></div>
   <div className="p26-rule" data-branch={branch}>{branch==="refined"?<><div><small>Expedia · giá khách / giá gốc</small><b>0,600</b></div><div><small>Booking · giá khách / giá gửi</small><b>0,478</b></div><div><small>Booking · tham chiếu từ Noburi</small><b>+28,39%</b></div><div className="p26-note">Giữ tỷ lệ hiện tại, chỉ mô phỏng giá. Không sửa cấu hình kênh, tồn hoặc mở/đóng phòng.</div></>:<><div><small>Chi nhánh REM</small><b>Chưa kết nối</b></div><div className="p26-note">Soạn giá dự kiến cho REM; chưa quy đổi hoặc gửi kênh khi chưa có API/hệ số riêng.</div></>}</div>
+  <Autopilot key={branch} branch={branch} today={today} onApply={applyAutopilot}/>
   <div className="p26-panel">
    <div className="p26-sectiontop"><div><h2>Chỉnh giá hàng loạt</h2><p>Chọn hạng, ngày và nhập một mức giá.</p></div><button className="p26-ghost" onClick={()=>setBulkOpen(v=>!v)}>{bulkOpen?"Thu gọn ↑":"Chỉnh hàng loạt ↓"}</button></div>
    {bulkOpen&&<><div className="p26-bulkfields">
@@ -151,7 +169,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
    {aiOpen&&<><div className="p26-aicontrol"><label className="p26-field">Khoảng phân tích<select value={analysisDays} onChange={e=>setAnalysisDays(+e.target.value)}><option value={7}>7 ngày từ {dated(from)}</option><option value={14}>14 ngày từ {dated(from)}</option></select></label><label className="p26-field">Giảm tối đa (%)<input type="number" min={0} max={30} value={down} onChange={e=>setDown(cap(+e.target.value))}/></label><label className="p26-field">Tăng tối đa (%)<input type="number" min={0} max={30} value={up} onChange={e=>setUp(cap(+e.target.value))}/></label><label className="p26-check p26-search"><input type="checkbox" checked={web} onChange={e=>setWeb(e.target.checked)}/> Tra cứu thị trường online (có phí API thêm)</label></div>
    <div className="p26-market"><table><thead><tr><th>Hạng</th><th>Giá thị trường tham chiếu (₫/đêm)</th><th>Giá sàn khách thấy (₫/đêm)</th></tr></thead><tbody>{rooms.map(r=>{const id=priceKey(branch,r,today);return <tr key={r}><td>{roomLabel(r)}</td><td><PriceInput label={"Giá tham chiếu "+r} value={market[id]||""} onChange={v=>setMarket(x=>({...x,[id]:v}))}/></td><td><PriceInput label={"Giá sàn "+r} value={floors[id]||""} onChange={v=>setFloors(x=>({...x,[id]:v}))}/></td></tr>})}</tbody></table></div>
    <div className="p26-bulkfoot"><span>{aiCells.length}/56 ô đã có giá cơ sở để phân tích · tối đa 5 lượt/ngày toàn hệ thống. {branch==="refined"?"AI dùng giá khách Expedia làm chuẩn.":"AI dùng giá dự kiến làm chuẩn."}</span><button className="p26-ai" disabled={aiBusy||!aiCells.length||aiCells.length>56||!floorAndMarketValid} onClick={analyze}>{aiBusy?"Đang phân tích…":"✦ Phân tích giá"}</button></div>
-   {!aiCells.length&&<p className="p26-muted">Hãy soạn giá cơ sở cho ít nhất một ô bằng bảng phía trên.</p>}{aiError&&<div className="p26-message p26-warn" role="alert">{aiError}</div>}
+   {!aiCells.length&&<p className="p26-muted">Chưa có giá cơ sở. Dùng Tạo đề xuất ngay ở Revenue Autopilot phía trên để lấy giá tham chiếu tự động, hoặc soạn một ô.</p>}{aiError&&<div className="p26-message p26-warn" role="alert">{aiError}</div>}
    {aiResult&&<div className="p26-airesult"><h3>Kết quả phân tích · còn {aiResult.remaining} lượt hôm nay</h3><p>{aiResult.summary}</p><p><strong>Thị trường:</strong> {aiResult.marketSearched?"Có nguồn tra cứu; chưa bảo đảm trùng chính xác loại căn và ngày. ":"Chưa có nguồn thị trường trực tuyến được trả về. "}{aiResult.marketNote}</p>{aiResult.sources.length>0&&<ul className="p26-sources">{aiResult.sources.map(s=><li key={s.url}><a href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a></li>)}</ul>}
    <div className="p26-reviewscroll"><table><thead><tr><th><input type="checkbox" aria-label="Chọn mọi đề xuất" checked={!!proposals.length&&selected.length===proposals.length} onChange={e=>setSelected(e.target.checked?proposals.map(p=>p.id):[])}/></th><th>Ngày / Hạng</th><th>Giá hiện tại</th><th>Tỷ lệ AI</th><th>Giá đề xuất</th><th>Lý do</th></tr></thead><tbody>{proposals.map(p=><tr key={p.id}><td><input type="checkbox" aria-label={"Chọn "+p.room+" "+p.date} checked={selected.includes(p.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/></td><td>{dated(p.date)} · {roomLabel(p.room)}</td><td>{money(p.old)}</td><td className={p.pct>0?"p26-up":p.pct<0?"p26-down":""}>{p.pct>0?"+":""}{p.pct}%</td><td><b>{money(p.next)}</b></td><td>{p.reason}</td></tr>)}</tbody></table></div><div className="p26-bulkfoot"><span>Giá làm tròn theo 1.000đ và giới hạn giá sàn/tỷ lệ; ô đã sửa sau phân tích sẽ được bỏ qua.</span><button className="p26-primary" disabled={!selected.length} onClick={applyAI}>Áp dụng {selected.length} đề xuất vào bản giá</button></div></div>}
    </>}
