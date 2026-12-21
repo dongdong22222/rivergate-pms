@@ -1,0 +1,26 @@
+.branchBar{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#e9f5f3;border:1px solid #cee4e0;border-radius:8px;margin:0 0 8px;flex-wrap:wrap;color:#24494d}
+.branchTabs{display:flex;gap:4px;background:#fff;border:1px solid #ccdfdc;padding:3px;border-radius:8px}
+.branchTabs button{background:transparent;border:0;border-radius:5px;padding:7px 11px;font-weight:600;white-space:nowrap}
+.branchTabs button[aria-pressed=true]{background:#145950;color:#fff}
+.branchBar>span{color:#517075;font-size:12px}
+.branchSetup{margin-left:auto;padding:7px 10px;background:white;border:1px solid #b8d9ce;border-radius:6px}
+.branchWarning{background:#fff1d8;color:#88521a;border-radius:8px;margin:6px 0;padding:10px}
+.rates24{background:white;padding:20px;border:1px solid #d7e4e2;border-radius:14px;color:#143d45}
+.rates24 h1{font-size:28px;letter-spacing:-.7px;margin:0}.rates24 h2{font-size:18px;margin:0 0 10px}
+.rates24 p{margin:5px 0 14px;color:#526d70}.rate24heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.rate24badge{background:#fff2d9;color:#875416;border-radius:16px;padding:5px 10px;font-size:12px;font-weight:700}
+.rate24controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:18px 0}.rate24controls label,.rate24batch label{display:grid;gap:4px;font-size:12px;color:#526d70;font-weight:600}
+.rates24 input,.rates24 select{border:1px solid #cbdedb;border-radius:7px;padding:8px 10px;background:white;color:#143d45;font:inherit;min-height:37px}
+.rates24 button{padding:8px 12px;border:1px solid #c6dad7;border-radius:7px;background:#fff;color:#17474c;font-weight:600;cursor:pointer}
+.rates24 button:disabled{opacity:.5;cursor:not-allowed}.rates24 .primary{background:#126359;color:white;border-color:#126359}
+.rate24metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+.rate24metrics>div{padding:14px;border:1px solid #d8e6e2;border-radius:10px;background:#f5faf9}.rate24metrics small{color:#547274}.rate24metrics strong{display:block;font-size:22px;color:#215e58;margin-top:5px}
+.rate24batch{border:1px solid #d8e6e2;background:#f9fcfb;border-radius:10px;padding:14px;margin:12px 0}
+.rate24scroll{overflow:auto;border:1px solid #d5e4e1;border-radius:9px}.rate24table{border-collapse:separate;border-spacing:0;width:100%;min-width:980px}.rate24table th,.rate24table td{border-bottom:1px solid #e2edeb;border-right:1px solid #e2edeb;padding:8px 9px;text-align:center}.rate24table th{background:#eef5f4;white-space:nowrap}.rate24table th:first-child,.rate24table td:first-child{text-align:left;position:sticky;left:0;z-index:1;background:#f5faf9;min-width:150px}
+.rate24table td input{width:108px;min-height:32px;padding:5px;text-align:right;font-variant-numeric:tabular-nums}.rate24table td small{display:block;color:#32746b;font-size:11px;margin-top:4px}.rate24table .wk{background:#fff6e6}
+.rate24foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:15px}
+.rate24report{margin-top:16px;border:1px solid #c9ded9;border-radius:10px;padding:14px}.rate24report table{width:100%;border-collapse:collapse}.rate24report th,.rate24report td{padding:7px;border-bottom:1px solid #deebe7;text-align:left;font-size:13px}.rate24report .summary{max-height:290px;overflow:auto}
+@media(max-width:700px){.rates24{padding:12px}.rate24controls{gap:7px}.branchBar{padding:6px}.branchTabs button{padding:5px 7px;font-size:12px}}
+.tm.calendar>.stage{display:flex;flex-direction:column;min-height:0}
+.tm.calendar>.stage>.branchBar,.tm.calendar>.stage>.branchWarning{flex:none}
+.tm.calendar>.stage>.rg:not(.max){height:auto;min-height:0;flex:1}

@@ -19,6 +19,7 @@ export type Stay = {
   sent: number;
 };
 export type Order = {
+  branch?: "rem" | "refined";
   collectBy?: "hotel" | "ota";
   noburi?: { id: number; key: string; code: string; channel: string; signature: string; auto?: boolean; createdAt?: string };
   id: string;

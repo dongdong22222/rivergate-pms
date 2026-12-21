@@ -1,5 +1,8 @@
 "use client";
 import Inbox from "./noburi/Inbox";
+import Rates from "./rates/Rates";
+import {BRANCH_NAMES,scopedBoard,refinedSetup,crossOrder,nextOrderNo,type BranchView} from "./branches";
+import "./rates/branches.css";
 import {bridge} from "./noburi/chrome";
 import { Ota } from "./smart/Ota";
 import { useEffect, useState, useRef, useMemo } from "react";
@@ -202,6 +205,7 @@ function Members({ list, send }: { list: Member[]; send: Send }) {
 }
 export default function Team() {
   const [compact, collapse] = useState(false);
+  const [branchView,setBranchView]=useState<BranchView>("rem");
   const [state, S] = useState<State | null>(null),
     [busy, B] = useState(true),
     [msg, M] = useState(""),
@@ -434,20 +438,22 @@ export default function Team() {
     await db().auth.signOut({ scope: "local" });
     location.reload();
   };
+  const scoped=useMemo(()=>state?scopedBoard(state.board,branchView):null,[state,branchView]);
+  const setup=useMemo(()=>state?refinedSetup(state.board.rooms):null,[state]);
   const overviewDay =
     tab === "Tổng quan" && selectedDay ? selectedDay : state?.today;
   const snapshot = useMemo(
     () =>
       state && overviewDay && (tab === "Lịch" || tab === "Tổng quan")
         ? operations(
-            state.board,
+            scoped!,
             overviewDay,
             awaiting,
             state.me.role === "admin" ||
               state.me.permissions.includes("settle"),
           )
         : null,
-    [state, overviewDay, awaiting, tab],
+    [state, scoped, overviewDay, awaiting, tab],
   );
   useEffect(() => {
     if (tab === "Lịch" && target) direct(null);
@@ -508,7 +514,7 @@ export default function Team() {
     jumpKey((x) => x + 1);
     collapse(false);
     O(n.order || "");
-    if (n.tab === "Lịch") direct({ day: n.day, order: n.order, room: n.room });
+    if (n.tab === "Lịch") {setBranchView("all");direct({ day: n.day, order: n.order, room: n.room });}
     T(n.tab);
     return true;
   };
@@ -536,6 +542,7 @@ export default function Team() {
   const tabs = [
     "Lịch",
     admin && "Nhận đơn OTA",
+    admin && "Giá OTA",
     "Tổng quan",
     can("status") && "Lưu trú",
     (can("host") || can("settle")) && "Host",
@@ -681,7 +688,20 @@ export default function Team() {
           preview={(qr) => request({ op: "previewQR", rev, ...qr })}
         >
           <div className="stage">
-            {tab === "Nhận đơn OTA" && admin && <Inbox actor={state.me.user_id} orders={b.orders} today={state.today} disabled={busy||stale} send={send} calendar={()=>chooseTab("Lịch")}/>}
+            {["Lịch","Tổng quan"].includes(tab)&&<div className="branchBar">
+              <div className="branchTabs" aria-label="Chọn chi nhánh">{(["rem","refined","all"] as const).map(v=><button key={v} disabled={busy||stale} aria-pressed={v===branchView} onClick={()=>{
+                if(v===branchView)return;
+                if(document.querySelector(".shade,dialog[open],[role=dialog]")){M("Đóng cửa sổ đang sửa trước khi chuyển chi nhánh.");return;}
+                setBranchView(v);direct(null);goTo(null);jumpKey(x=>x+1);
+              }}>{BRANCH_NAMES[v]}</button>)}</div>
+              <span>{scoped!.rooms.filter(r=>r.kind==="internal").length} căn nội bộ{branchView==="all"?" · Đối chiếu chung":""}</span>
+              {tab==="Tổng quan"&&<span>Báo cáo tài chính chung giữ nguyên.</span>}
+              {admin&&setup&&!setup.ready&&<button className="branchSetup" disabled={busy||stale||!!setup.issues.length} onClick={()=>confirm("Bổ sung "+setup.missing.length+" mã căn Refined còn thiếu? Giữ mọi booking, mã căn và dữ liệu cũ.")&&void send({op:"branchSetup",confirm:true})}>Xác nhận danh mục Refined ({7-setup.missing.length}/7)</button>}
+            </div>}
+            {["Lịch","Tổng quan","Nhận đơn OTA"].includes(tab)&&admin&&setup?.issues.length? <div className="branchWarning">{setup.issues.join(" · ")}. Chưa nhập tự động cho tới khi đối chiếu.</div>:null}
+            {tab==="Giá OTA"&&admin&&<Rates today={state.today} initialBranch={branchView==="refined"?"refined":"rem"}/>}
+
+            {tab === "Nhận đơn OTA" && admin && <Inbox actor={state.me.user_id} orders={b.orders} today={state.today} disabled={busy||stale} send={send} calendar={()=>{setBranchView("refined");chooseTab("Lịch")}}/>}
             {tab === "Đối soát OTA" &&
               (admin || (me.role === "accountant" && can("approve"))) && (
                 <Ota
@@ -699,6 +719,7 @@ export default function Team() {
                 save={recordStay}
                 open={(o) => {
                   collapse(false);
+                  setBranchView("all");
                   direct({ day: state.today, order: o.id });
                   jumpKey((x) => x + 1);
                   T("Lịch");
@@ -720,7 +741,7 @@ export default function Team() {
                     ? (o) => {
                         void send({
                           op: "orders",
-                          orders: [{ ...o, printed: true }],
+                          orders: [{ ...b.orders.find(x=>x.id===o.id)!, printed: true }],
                         });
                       }
                     : undefined
@@ -736,15 +757,19 @@ export default function Team() {
                 recordStay={recordStay}
                 unavailable={stale || busy}
                 arrange={(query, plan) =>
-                  send({
+                  branchView==="all"?Promise.resolve(false):send({
                     op: "smartPlan",
+                    branch:branchView,
                     query,
                     target: plan.target,
                     moves: plan.changes,
                     confirm: true,
                   })
                 }
-                key={visit}
+                key={branchView+":"+visit}
+                nextOrderId={nextOrderNo(b.orders)}
+                allowSmart={branchView!=="all"}
+                availableKinds={branchView==="refined"?["Studio","Studio sofa"]:undefined}
                 snapshot={snapshot}
                 overview={(k) => {
                   chooseDay("");
@@ -755,19 +780,19 @@ export default function Team() {
                 target={target}
                 admin={admin}
                 can={can}
-                rooms={b.rooms}
-                orders={b.orders}
+                rooms={scoped!.rooms}
+                orders={scoped!.orders}
                 hosts={b.hosts}
                 openHost={openHost}
                 pending={awaiting}
                 today={state.today}
                 collect={collect}
                 commit={async (next) => {
-                  const previous = new Map(b.orders.map((o) => [o.id, o]));
+                  const previous = new Map(scoped!.orders.map((o) => [o.id, o]));
                   const keys = new Set(next.map((o) => o.id));
                   if (
                     keys.size !== next.length ||
-                    b.orders.some((o) => !keys.has(o.id))
+                    scoped!.orders.some((o) => !keys.has(o.id))
                   )
                     return false;
                   const changes = next.filter((o) => {
@@ -778,7 +803,10 @@ export default function Team() {
                     );
                   });
                   if (!changes.length) return true;
-                  return send({ op: "orders", orders: changes });
+                  if(branchView!=="all"&&changes.some(o=>{
+                    const old=b.orders.find(x=>x.id===o.id);return old&&crossOrder(old,b.rooms);
+                  })){M("Đơn có chặng giao chi nhánh. Mở Tất cả chi nhánh để sửa đầy đủ.");return false;}
+                  return send({ op: "orders", orders: changes,branch:branchView==="all"?undefined:branchView });
                 }}
               />
             )}

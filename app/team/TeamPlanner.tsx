@@ -93,6 +93,9 @@ const sources = [
   "Sale",
 ];
 export default function Planner({
+  nextOrderId,
+  allowSmart=true,
+  availableKinds=kinds,
   arrange,
   unavailable,
   recordStay,
@@ -110,6 +113,9 @@ export default function Planner({
   orders,
   commit,
 }: {
+  nextOrderId?: string;
+  allowSmart?: boolean;
+  availableKinds?: string[];
   arrange: (query: Query, plan: Proposal) => Promise<boolean>;
   unavailable: boolean;
   recordStay: (o: Order, done: boolean) => Promise<boolean>;
@@ -338,7 +344,7 @@ export default function Planner({
     const s = {
       line: 1,
       id: uid(),
-      type: kinds.includes(kind) ? kind : kinds[0],
+      type: availableKinds.includes(kind) ? kind : availableKinds[0],
       start: focus,
       end: add(focus, 1),
       room: "",
@@ -349,7 +355,7 @@ export default function Planner({
       name: "",
       phone: "",
       guests: 1,
-      id: "RG" + String(orders.length + 1).padStart(5, "0"),
+      id: nextOrderId || "RG" + String(orders.length + 1).padStart(5, "0"),
       source: "Booking",
       gross: 0,
       paid: 0,
@@ -573,12 +579,13 @@ export default function Planner({
     });
   };
   function startSmart(fromTray = false) {
+    if(!allowSmart)return X("Chọn REM hoặc Refined Saigon để xếp thông minh.");
     const d = focus < today ? today : focus;
     const chosen = fromTray && until > d ? until : add(d, 4);
     if (hint.current) hint.current.hidden = true;
     showSmart({
       method: "find",
-      type: kinds.includes(kind) ? kind : kinds[0],
+      type: availableKinds.includes(kind) ? kind : availableKinds[0],
       start: d,
       end: chosen,
       waiting: "",
@@ -1677,7 +1684,7 @@ export default function Planner({
                           value={s.type}
                           onChange={(e) => change(s, { type: e.target.value })}
                         >
-                          {kinds.map((k) => (
+                          {availableKinds.map((k) => (
                             <option key={k}>{k}</option>
                           ))}
                         </select>

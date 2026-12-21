@@ -20,8 +20,6 @@ const rooms = new Map([
   ["chờ xếp - studio", "Studio"],
   ["chờ xếp - studio sofabed", "Studio sofa"],
   ["chờ xếp - studio sofa", "Studio sofa"],
-  ["chờ xếp - 2pn", "2PN"],
-  ["chờ xếp - 3pn", "3PN"],
 ]);
 export interface Item {
   branch: string;

@@ -1,4 +1,5 @@
 import { plan } from "../ota-sync/worker";
+import {isBranch,orderBranch,roomBranch,crossOrder,scopedBoard,refinedSetup,normCode} from "../../team/branches";
 import { extract, makeOrders } from "../../team/noburi/normalize";
 import { solve, relocated } from "../../team/smart/engine";
 import {
@@ -154,6 +155,7 @@ export async function POST(req: Request) {
       today = vnDay(stamp);
     if (p.op === "noburiChrome") {
       guard(admin && rev && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
+      guard(refinedSetup(b.rooms).ready,"Cần xác nhận 7 căn Refined Saigon trước khi nhận đơn tự động.");
       guard(typeof p.since === "string" && Number.isFinite(Date.parse(p.since)) &&
         Date.parse(p.since) <= Date.parse(stamp), "Mốc đồng bộ không hợp lệ.");
       const raw = p.batch;
@@ -164,6 +166,7 @@ export async function POST(req: Request) {
       guard(checked.items.length === raw.items.length, "Có đơn ngoài phạm vi.");
       const {added, stats} = plan({items: checked.items, pages: raw.pages, deluxe: raw.deluxe, invalid: raw.invalid}, b.orders, p.since, new Date(stamp));
       if (!added.length) return Response.json({rev, stats}, {headers:{"Cache-Control":"no-store"}});
+      for(const o of added)o.branch="refined";
       b.orders.push(...added);
       valid(b);
       const out = await db.rpc("rvg_team_commit", {expected: rev, who: user.id, operation: "noburiChrome", changes: added.map(o=>({kind:"orders",k:o.id,body:o}))});
@@ -435,14 +438,24 @@ export async function POST(req: Request) {
         day: today,
         rev: rev + 1,
       };
-      if (p.op === "noburiImport") {
+      if (p.op === "branchSetup") {
+        guard(admin && p.confirm===true,"Admin cần xác nhận danh mục Refined.");
+        const setup=refinedSetup(b.rooms);
+        guard(!setup.issues.length,setup.issues.join("; "));
+        guard(setup.missing.length,"Danh mục Refined đã đủ.");
+        for(const r of setup.missing){
+          b.rooms.push({id:crypto.randomUUID(),code:r.code,type:r.type,kind:"internal",hostId:"",active:true,maintenance:false,monthlyRent:0,lease:{},property:"Refined Saigon Rivergate",note:""});
+        }
+      } else if (p.op === "noburiImport") {
         guard(admin && p.confirm===true && p.postDay===today,"Chỉ Admin được nhập. Hãy tải lại lịch nếu đã sang ngày mới.");
+        guard(refinedSetup(b.rooms).ready,"Cần xác nhận 7 căn Refined Saigon trước khi nhập OTA.");
         let additions:Order[];
         try{ additions=makeOrders(p.rows,p.choices,b.orders,today); }
         catch{throw new Denied("Đã dừng nhập. Kiểm tra đơn trùng, giá, thông tin khách hoặc tải lại bản chung.");}
         for(const item of additions){
           const problem=protectPayment(item,undefined,true,0);
           guard(!problem,problem);
+          item.branch="refined";
           b.orders.push(item);
         }
       } else if (p.op === "smartPlan") {
@@ -455,7 +468,9 @@ export async function POST(req: Request) {
             p.moves.length <= 6,
           "Hãy xem trước và xác nhận.",
         );
-        const result = solve(b.orders, b.rooms, today, p.query);
+        guard(isBranch(p.branch),"Chọn chi nhánh cụ thể trước khi xếp thông minh.");
+        const scoped=scopedBoard(b,p.branch);
+        const result = solve(scoped.orders, scoped.rooms, today, p.query);
         const plan = result.plans.find(
           (candidate) =>
             candidate.target === p.target && equal(candidate.changes, p.moves),
@@ -507,6 +522,9 @@ export async function POST(req: Request) {
         guard(Array.isArray(p.orders) && p.orders.length > 0);
         for (const o of p.orders as Order[]) {
           const prev = b.orders.find((x) => x.id === o.id);
+          const owner=prev?orderBranch(prev,b.rooms):isBranch(p.branch)?p.branch:"rem";
+          if(isBranch(p.branch)&&prev)guard(!crossOrder(prev,b.rooms)&&owner===p.branch,"Đơn giao chi nhánh cần mở Tất cả.");
+          o.branch=owner;
           // External identities are server-managed, also during drag, split and undo.
           delete o.noburi;
           if (prev?.noburi) {
@@ -560,6 +578,10 @@ export async function POST(req: Request) {
                 s.start < s.end,
             ),
           );
+          if (!prev && owner==="refined") {
+            guard(refinedSetup(b.rooms).ready,"Cần xác nhận danh mục Refined.");
+            guard(o.stays.every(s=>s.type==="Studio"||s.type==="Studio sofa"),"Refined chỉ có Studio và Studio sofa.");
+          }
           if (!prev)
             guard(
               !o.locked &&
@@ -633,7 +655,7 @@ export async function POST(req: Request) {
             )
               guard(
                 b.rooms.some(
-                  (r) => r.id === s.room && r.active && !r.maintenance,
+                  (r) => r.id === s.room && r.active && !r.maintenance && (s.room===t?.room||roomBranch(r)===owner),
                 ),
               );
             if (can("settle"))
@@ -815,7 +837,7 @@ export async function POST(req: Request) {
           /^[AB]\d{1,3}\.\d{1,3}$/.test(code) &&
             !b.rooms.some(
               (r) =>
-                r.code.replace(/([AB.])0+(?=\d)/g, "$1") ===
+                normCode(r.code)===normCode(code)||r.code.replace(/([AB.])0+(?=\d)/g, "$1") ===
                 code.replace(/([AB.])0+(?=\d)/g, "$1"),
             ),
           "Mã căn trùng hoặc sai định dạng.",
@@ -1084,7 +1106,7 @@ export async function POST(req: Request) {
             typeof code === "string" &&
               (!old || old.code === code) &&
               !seen.has(keyOf(code)) &&
-              !b.rooms.some((x) => x !== old && keyOf(x.code) === keyOf(code)),
+              !b.rooms.some((x) => x !== old && (keyOf(x.code) === keyOf(code)||normCode(x.code)===normCode(code))),
             "Mã căn bị trùng hoặc thay đổi.",
           );
           seen.add(keyOf(code));
