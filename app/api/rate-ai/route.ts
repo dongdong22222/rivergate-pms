@@ -1,6 +1,5 @@
 import {createClient} from "@supabase/supabase-js";
 import {validateAi,vnToday,type AiSuggestion} from "../../team/rates/priceModel";
-export const runtime="nodejs";
 export const maxDuration=60;
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const schema={type:"object",additionalProperties:false,properties:{summary:{type:"string"},marketNote:{type:"string"},suggestions:{type:"array",items:{type:"object",additionalProperties:false,properties:{id:{type:"string"},pct:{type:"integer"},reason:{type:"string"}},required:["id","pct","reason"]}}},required:["summary","marketNote","suggestions"]};
