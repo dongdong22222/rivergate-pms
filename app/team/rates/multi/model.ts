@@ -1,12 +1,13 @@
 import {expectedNet,EXPECTED_PAYOUT_BP} from "../commission";
 import {budgetBand,budgetPrice} from "./budget";
+import {readPms,demandBand,type PmsInventory} from "./occupancy";
 import config from "./config.json";
 import {isHost,hostFloor,readQuotes,validQuoteOn} from "./host";
 import {dateOK,dateAdd,vnToday} from "../priceModel";
 export const properties=config;
 export type PropertyKey=keyof typeof config;
 export const propertyKeys=Object.keys(config) as PropertyKey[];
-export type Cell={room:string;roomId:string;date:string;base:number|null;stop:boolean|null;available:number|null;bookingNet:number|null;expediaNet:number|null;hostInheritanceOK:boolean;write:boolean};
+export type Cell={room:string;roomId:string;date:string;base:number|null;stop:boolean|null;available:number|null;bookingNet:number|null;expediaNet:number|null;hostInheritanceOK:boolean;write:boolean;pms?:PmsInventory|null};
 export type Snapshot={branch:string;from:string;to:string;cells:Cell[];notes:string[];at:number};
 export type Suggest={id:string;price:number;reason:string};
 export type AiReply={suggestions:Suggest[];summary:string;sources:{url:string;title:string}[];used:number;marketSearched:boolean};
@@ -26,7 +27,7 @@ export function validateMulti(input:unknown){
  const key=x.branch as PropertyKey, prop=properties[key],dates=dateRange(x.from,x.to);
  if(!dates||!Array.isArray(x.cells)||x.cells.length!==dates.length*prop.rooms.length||x.cells.length>180)return null;
  const host=isHost(key),quotes=host?readQuotes(x.hostQuotes,prop.rooms):[];
- const ids=new Set<string>(),cells: {id:string;room:string;date:string;current:number|null;expectedReceipt:number|null;payoutBp:number;available:number|null;closed:boolean|null;hostFloor:number|null;hostConfirmed:boolean}[]=[];
+ const ids=new Set<string>(),cells: {id:string;room:string;date:string;current:number|null;expectedReceipt:number|null;payoutBp:number;available:number|null;closed:boolean|null;hostFloor:number|null;hostConfirmed:boolean;pms:PmsInventory|null}[]=[];
  for(const row of x.cells){
   if(!row||typeof row!=="object")return null;
   const room=prop.rooms.find(r=>r.id===row.roomId);
@@ -38,7 +39,7 @@ export function validateMulti(input:unknown){
   if(stop!==null&&typeof stop!=="boolean")return null;
   const q=quotes.find(q=>q.roomId===room.id);
   const current=base===null?null:Math.round(base*prop.expedia),payoutBp=q?.payoutBp??EXPECTED_PAYOUT_BP;
-  cells.push({id,room:room.name,date:row.date,current,expectedReceipt:current===null?null:expectedNet(current,payoutBp),payoutBp,available,closed:stop,hostFloor:host?hostFloor(q):null,hostConfirmed:host&&validQuoteOn(q,row.date)});
+  cells.push({id,room:room.name,date:row.date,current,expectedReceipt:current===null?null:expectedNet(current,payoutBp),payoutBp,available,closed:stop,hostFloor:host?hostFloor(q):null,hostConfirmed:host&&validQuoteOn(q,row.date),pms:key==="benthanh"||key==="hikari"?readPms(row.pms):null});
  }
  return {branch:key,from:x.from,to:x.to,cells,host,web:x.web===true};
 }
@@ -49,7 +50,8 @@ export function validateSuggestions(raw:unknown,input:NonNullable<ReturnType<typ
   const c=by.get(s?.id);if(!c||seen.has(c.id)||!validPrice(s.price)||s.price>(input.host?60000000:20000000)||typeof s.reason!=="string")continue;
   const floor=input.host?c.hostFloor:null;
   const band=input.branch==="benthanh"?budgetBand(c.room,c.date):null;
-  const price=band?budgetPrice(s.price,c.current,band):floor!==null?Math.max(floor,s.price):s.price;
+  const lead=Math.max(0,Math.round((Date.parse(c.date)-Date.parse(vnToday()))/86400000));
+  const price=band?budgetPrice(s.price,c.current,demandBand(band,c.pms,lead)):floor!==null?Math.max(floor,s.price):s.price;
   const maxGuest=Math.floor(100000000*properties[input.branch].expedia);
   if(price>maxGuest||(!input.host&&price>20000000))continue;
   // If the old guest price is below the host floor, raising to the floor is allowed even beyond +30%.
