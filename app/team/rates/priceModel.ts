@@ -48,7 +48,7 @@ export type Demand={capacity:number;assigned:number;outside:number;pending:numbe
 export type AiCell={id:string;room:PriceRoom;date:string;price:number;demand:Demand;market:number|null;floor:number|null};
 export type AiRequest={branch:Branch;down:number;up:number;web:boolean;cells:AiCell[]};
 export type AiSuggestion={id:string;pct:number;reason:string};
-export type AiResult={suggestions:AiSuggestion[];summary:string;marketNote:string;marketSearched:boolean;sources:{url:string;title:string}[];remaining:number};
+export type AiResult={suggestions:AiSuggestion[];summary:string;marketNote:string;marketSearched:boolean;sources:{url:string;title:string}[];used:number};
 export function validateAi(input:unknown,today:string):AiRequest|null{
  if(!input||typeof input!=="object")return null;
  const raw=input as AiRequest;

@@ -32,7 +32,7 @@ async function state(db:DB,branch:Branch){
  const {data:health,error:he}=cronConfigured?await db.rpc("rvg_price_autopilot_scheduler_ready"):{data:false,error:null};
  return {policy,runs:recent,cronConfigured,scheduleReady:!he&&health===true};
 }
-// Global market lookup shared by REM and Refined: one attempt per VN day, at most 1 of 30 shared AI quota calls.
+// Global market lookup shared by REM and Refined: one attempt per VN day, one recorded AI call.
 async function dailyMarket(db:DB,today:string):Promise<Market>{
  const {data:prior,error}=await db.from(markets).select("result").eq("day",today).maybeSingle();dbCheck(error);
  if(prior)return prior.result??{status:"Đang tra thị trường; dùng lại kết quả ở lần sau.",quotes:[]};
@@ -41,7 +41,7 @@ async function dailyMarket(db:DB,today:string):Promise<Market>{
  let result:Market={status:"Chưa có OPENAI_API_KEY.",quotes:[]};
  if(process.env.OPENAI_API_KEY){
   const {data:used,error:q}=await db.rpc("rvg_take_price_ai_quota",{p_day:today});
-  result=q||typeof used!=="number"?{status:"Chưa cài SQL giới hạn AI; chưa gọi OpenAI.",quotes:[]}:used<1||used>30?{status:"Đã hết lượt AI hôm nay.",quotes:[]}:await findMarket(today);
+  result=q||typeof used!=="number"?{status:"Chưa cài SQL thống kê AI; chưa gọi OpenAI.",quotes:[]}:used<1?{status:"Không ghi nhận được lượt AI.",quotes:[]}:await findMarket(today);
  }
  const {error:save}=await db.from(markets).update({result}).eq("day",today);dbCheck(save);
  return result;

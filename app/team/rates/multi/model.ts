@@ -8,7 +8,7 @@ export const propertyKeys=Object.keys(config) as PropertyKey[];
 export type Cell={room:string;roomId:string;date:string;base:number|null;stop:boolean|null;available:number|null;bookingNet:number|null;expediaNet:number|null;hostInheritanceOK:boolean;write:boolean};
 export type Snapshot={branch:string;from:string;to:string;cells:Cell[];notes:string[];at:number};
 export type Suggest={id:string;price:number;reason:string};
-export type AiReply={suggestions:Suggest[];summary:string;sources:{url:string;title:string}[];remaining:number;marketSearched:boolean};
+export type AiReply={suggestions:Suggest[];summary:string;sources:{url:string;title:string}[];used:number;marketSearched:boolean};
 export const cellId=(c:{roomId:string;date:string})=>c.roomId+"|"+c.date;
 export function dateRange(from:string,to:string,today=vnToday()){
  if(!dateOK(from)||!dateOK(to)||from<today||to<from||to>dateAdd(from,29))return null;
