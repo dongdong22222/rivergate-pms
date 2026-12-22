@@ -2,9 +2,10 @@
 import {useEffect,useState} from "react";
 import {db} from "../../../Access";
 import {MULTI_EXTENSION} from "./extension";
+import {notify,testNotify,type NotifyEvent} from "../notify";
 import {aiBatches} from "./aiBatch";
 import {dateRange,type Snapshot,type PropertyKey,type AiReply} from "./model";
-type AutoBranch={at:number;message:string;slot:string;aiAt:number;coverage:number;count:number;sent:number;proposals:{room:string;date:string;price:number}[]};
+type AutoBranch={pmsAt?:number;events?:NotifyEvent[];at:number;message:string;slot:string;aiAt:number;coverage:number;count:number;sent:number;proposals:{room:string;date:string;price:number}[]};
 type AutoStatus={on:boolean;write:boolean;writeHikari?:boolean;branches:Record<string,AutoBranch>};
 type Reply={note?:string;auto?:AutoStatus;autoClaim?:{token:string;snapshot:Snapshot}};
 function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
@@ -18,12 +19,21 @@ function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
 }
 export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
  const [status,S]=useState<AutoStatus|null>(null);
+ const [notifyStatus,N]=useState("");
  useEffect(()=>{
   let active=true,running=false;
   async function cycle(){
    if(!active||running)return;running=true;
    try{
-    const r=await ask(actor,"auto_status");if(!active)return;S(r.auto??null);if(!r.auto?.on)return;
+    const r=await ask(actor,"auto_status");if(!active)return;S(r.auto??null);
+    if(r.auto){
+     const a=r.auto;
+     void Promise.all((["benthanh","hikari"] as const).map(k=>{
+      const b=a.branches[k];
+      return notify(k,a.on,!!b?.pmsAt&&Date.now()-b.pmsAt<10*60000,b?.events||[]);
+     }));
+    }
+    if(!r.auto?.on)return;
     const session=(await db().auth.getSession()).data.session;
     if(!session?.access_token||session.user.id!==actor||!active)return;
     for(const branch of ["benthanh","hikari"] as PropertyKey[]){
@@ -54,7 +64,8 @@ export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
  },[actor]);
  if(!show)return null;
  return <section style={{margin:"12px",padding:"14px",background:"#eff7f4",border:"1px solid #c4dad4",borderRadius:"10px",color:"#174942"}}>
- <b>Revenue Autopilot · V4.5B</b><p>{status?.on?((status.write||status.writeHikari)?"Tự gửi có giới hạn: "+[status.write?"Bến Thành":"",status.writeHikari?"Hikari":""].filter(Boolean).join(" · "):"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V4.5B để bật."}</p>
+ <b>Revenue Autopilot · V4.6</b><p>{status?.on?((status.write||status.writeHikari)?"Tự gửi có giới hạn: "+[status.write?"Bến Thành":"",status.writeHikari?"Hikari":""].filter(Boolean).join(" · "):"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V4.5B để bật."}</p>
+ <div><button type="button" onClick={async()=>{N("Đang kiểm tra…");N(await testNotify())}}>Gửi thử Telegram</button> <small role="status">{notifyStatus}</small></div>
  <small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), tự gửi 4 hạng đã map nếu bật riêng; tối đa 60 ô. Không tự mở bán hay thay đổi tồn.</small>
  {status?.on&&Object.entries(status.branches).map(([k,b])=><details key={k} style={{marginTop:"8px"}}><summary>{k==="hikari"?"Hikari":"Bến Thành"} · {b.message} · PMS {b.coverage}/{b.count}</summary><p>Kiểm tra: {b.at?new Date(b.at).toLocaleString("vi-VN"):"—"} · AI: {b.aiAt?new Date(b.aiAt).toLocaleString("vi-VN"):"—"}</p>{b.proposals?.length>0&&<div style={{maxHeight:"200px",overflow:"auto"}}>{b.proposals.map(p=><div key={p.room+"|"+p.date}>{p.date} · {p.room} · {p.price.toLocaleString("vi-VN")} đ</div>)}</div>}</details>)}
  </section>

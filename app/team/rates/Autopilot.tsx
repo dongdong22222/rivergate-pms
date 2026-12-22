@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import {notify} from "./notify";
 import {expectedNet} from "./commission";
 import {db} from "../../Access";
 import {BRANCH_NAMES,type Branch} from "../branches";
@@ -72,6 +73,13 @@ export default function Autopilot({branch,today,actor,onApply,draftRefs}:{branch
   },60000);
   return ()=>{clearInterval(timer);ac?.abort()};
  },[branch,busy,dirty,data?.policy.enabled]);
+ // Monitor the Refined authenticated page, not proof of an OTA connection.
+ useEffect(()=>{
+  if(branch!=="refined"||!data)return;
+  const enabled=!!data.policy.enabled&&!!data.policy.autoSend;
+  const beat=()=>{void notify("refined",enabled,true)};
+  beat();const timer=setInterval(beat,60000);return ()=>clearInterval(timer);
+ },[branch,data?.policy.enabled,data?.policy.autoSend]);
  // Only publish current, compatible and fresh plans while the authenticated Refined pricing view is open.
  useEffect(()=>{
   if(branch!=="refined"||busy||dirty||!data?.policy.enabled||!data.policy.autoSend||!run?.finished_at||run.policy?._ap31?.engine!==PRICING_ENGINE)return;
@@ -91,8 +99,10 @@ export default function Autopilot({branch,today,actor,onApply,draftRefs}:{branch
    try{
     const r=await sendAuto(actor,{runId:run.id,finished:Date.parse(run.finished_at!),rows:plan,floors,down:saved.down,up:saved.up});
     if(stopped)return;
+    if(r.verified&&r.count)void notify("refined",true,true,[{id:run.id,kind:"price",count:r.count}]);
+    else if(r.note&&r.note!=="autoApprove")void notify("refined",true,true,[{id:run.id+":error",kind:"error"}]);
     setAutoStatus(r.note==="autoApprove"?"Bật tự gửi trong tiện ích Chrome V2.1.":r.note==="check"||r.note==="uncertain"?"Tự gửi đã dừng: cần kiểm tra giá tại Noburi.":r.note?"Chưa gửi: "+r.note:r.verified?"Đã gửi "+r.count+" ô; giá gốc đọc lại khớp. Chờ OTA.":r.unchanged?"Không có thay đổi đủ điều kiện; bỏ qua "+r.skipped+" ô.":"Đã tiếp nhận; kiểm tra Noburi.");
-   }catch(e){if(!stopped)setAutoStatus(e instanceof Error?e.message:"Chưa kết nối.")}
+   }catch(e){if(!stopped){void notify("refined",true,true,[{id:run.id+":error",kind:"error"}]);setAutoStatus(e instanceof Error?e.message:"Chưa kết nối.")}}
    finally{inFlight=false}
   };
   void tick();const timer=setInterval(tick,60000);return ()=>{stopped=true;clearInterval(timer)};
