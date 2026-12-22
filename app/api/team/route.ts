@@ -1,3 +1,4 @@
+import { decisions, applySelection, isSnapshot } from "../../team/noburi/fullSync";
 import { plan } from "../ota-sync/worker";
 import {isBranch,orderBranch,roomBranch,crossOrder,scopedBoard,refinedSetup,normCode} from "../../team/branches";
 import { extract, makeOrders } from "../../team/noburi/normalize";
@@ -153,6 +154,29 @@ export async function POST(req: Request) {
     const b = unpack(state.rows);
     const stamp = new Date().toISOString(),
       today = vnDay(stamp);
+    if (p.op === "refinedFullSync") {
+      guard(admin && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
+      guard(refinedSetup(b.rooms).ready,"Cần đủ 7 căn Refined.");
+      guard(isSnapshot(p.snapshot),"Dữ liệu lịch không hợp lệ hoặc đã quá 5 phút. Đọc lại Noburi.");
+      const rows=decisions(b,p.snapshot,today);
+      guard(p.mode==="auto"||p.mode==="manual","Chế độ không hợp lệ.");
+      const keys=p.mode==="auto"?rows.filter(x=>x.kind==="move").map(x=>x.key):p.keys;
+      guard(Array.isArray(keys)&&keys.length<=2000&&keys.every((x:unknown)=>typeof x==="string"),"Lựa chọn không hợp lệ.");
+      const selected=rows.filter(x=>keys.includes(x.key));
+      guard(p.mode==="auto"||!selected.some(x=>x.kind==="cancel")||p.confirmCancel===true,"Xác nhận đơn test trước khi hủy.");
+      const {changes,error}=applySelection(b,rows,keys,p.mode==="auto");
+      guard(!error,error);
+      if(!changes.length)return Response.json({rev,count:0,review:rows.filter(x=>x.kind==="review").length});
+      for(const o of changes){
+        const i=b.orders.findIndex(x=>x.id===o.id);
+        if(i<0){for(const s of o.stays)s.id=crypto.randomUUID();b.orders.push(o)}
+        else b.orders[i]=o;
+      }
+      valid(b);
+      const out=await db.rpc("rvg_team_commit",{expected:rev,who:user.id,operation:"refinedFullSync",changes:changes.map(o=>({kind:"orders",k:o.id,body:o}))});
+      guard(!out.error,out.error?.message.includes("RVG_STALE")?stale:"Chưa lưu được lịch Refined.");
+      return Response.json({rev:out.data,count:changes.length,review:rows.filter(x=>x.kind==="review").length});
+    }
     if (p.op === "noburiChrome") {
       guard(admin && rev && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
       guard(refinedSetup(b.rooms).ready,"Cần xác nhận 7 căn Refined Saigon trước khi nhận đơn tự động.");

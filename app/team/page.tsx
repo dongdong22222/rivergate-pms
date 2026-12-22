@@ -1,6 +1,7 @@
 "use client";
 import Inbox from "./noburi/Inbox";
 import ScheduleSync from "./noburi/ScheduleSync";
+import {scan as scanRefined,autoKey,autoStatus} from "./noburi/fullBridge";
 import Rates from "./rates/Rates";
 import {BRANCH_NAMES,scopedBoard,refinedSetup,crossOrder,nextOrderNo,type BranchView} from "./branches";
 import "./rates/branches.css";
@@ -430,6 +431,33 @@ export default function Team() {
     const timer=setInterval(tick,15000);
     window.addEventListener("rem-ota-wake",tick);window.addEventListener("focus",tick);
     return()=>{ended=true;clearInterval(timer);window.removeEventListener("rem-ota-wake",tick);window.removeEventListener("focus",tick)};
+  },[otaActor]);
+  // No write to Noburi. Only an opted-in Admin browser checks for linked schedule changes.
+  useEffect(()=>{
+    if(!otaActor)return;
+    let ended=false,running=false;
+    const enabled=()=>localStorage.getItem(autoKey(otaActor))==="1";
+    const describe=(s:string)=>{try{localStorage.setItem(autoStatus(otaActor),new Date().toLocaleString("vi-VN")+" · "+s)}catch{}};
+    const tick=async()=>{
+      if(ended||running||lock.current)return;
+      try{if(!enabled())return}catch{return}
+      running=true;
+      try{
+        const snapshot=await scanRefined(otaActor);
+        if(ended||!enabled()||lock.current)return;
+        const ping=await request({op:"ping"});
+        if(ended||!enabled()||ping.me.user_id!==otaActor||ping.me.role!=="admin"||!ping.me.enabled)return;
+        const result=await request({op:"refinedFullSync",rev:ping.rev,mode:"auto",snapshot});
+        describe("Đã cập nhật "+result.count+" lịch · "+result.review+" cần kiểm tra");
+        // Other screens keep unsaved work; the built-in revision watcher shows changes.
+        if(result.count&&!ended&&!lock.current&&document.querySelector(".tm.pmsShell.calendar")&&!document.querySelector(".shade,dialog[open],[role=dialog],.tm .veil")&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]"))void load();
+      }catch(e){if(!ended)describe(e instanceof Error?e.message:"Chưa đồng bộ được")}
+      finally{running=false}
+    };
+    const timer=setInterval(tick,300000);
+    window.addEventListener("rem-refined-auto",tick);
+    void tick();
+    return()=>{ended=true;clearInterval(timer);window.removeEventListener("rem-refined-auto",tick)};
   },[otaActor]);
   const send: Send = async (p) => {
     if (stale || lock.current) return false;

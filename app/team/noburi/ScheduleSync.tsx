@@ -1,59 +1,36 @@
 "use client";
-import {useState} from "react";
+import {useState,useEffect} from "react";
 import type {Board} from "../model";
-import {orderBranch} from "../branches";
-import {active,validate} from "../../schedule";
-import {compare,linked,type Snapshot} from "./syncModel";
+import {decisions,applySelection,type FullSnapshot} from "./fullSync";
+import {scan,autoKey,autoStatus} from "./fullBridge";
 import "./scheduleSync.css";
-const EXT="lmcllpbmnlgkhlanggpjcdkibiklcikm";
-const messages:Record<string,string>={approve:"Mở tiện ích REM Giá OTA và cho phép kết nối.",other:"Tiện ích liên kết với Admin khác.",login:"Đăng nhập Noburi trong Chrome.",wait:"Chờ ít nhất 60 giây giữa các lượt đọc.",busy:"Tiện ích đang chạy đồng bộ giá. Thử lại sau.",rate:"Noburi đang giới hạn truy cập.",moved:"Danh sách Noburi vừa thay đổi. Đọc lại.",format:"Cấu trúc nguồn khác mẫu.",limit:"Vượt giới hạn đọc.",branch:"Không xác nhận được Refined.",network:"Chưa đọc được Noburi."};
-function scan(actor:string):Promise<Snapshot>{
- return new Promise((resolve,reject)=>{
-  if(location.origin!=="https://rivergate-pms.vercel.app")return reject(Error("Mở REM chính thức trên Vercel."));
-  const c=(globalThis as any).chrome?.runtime;
-  if(!c?.sendMessage)return reject(Error("Cần REM Giá OTA V2.2."));
-  const timer=setTimeout(()=>reject(Error("Tiện ích hết thời gian phản hồi.")),190000);
-  try{c.sendMessage(EXT,{v:32,cmd:"readSchedule",actor},(r:{schedule?:Snapshot;note?:string})=>{
-   clearTimeout(timer);if(c.lastError||!r)return reject(Error("Cần nạp lại REM Giá OTA V2.2 trong Chrome."));
-   if(!r.schedule||!Array.isArray(r.schedule.items))return reject(Error(messages[r.note||"network"]||messages.network));
-   resolve(r.schedule);
-  })}catch{clearTimeout(timer);reject(Error("Chưa kết nối tiện ích V2.2."))}
- });
-}
 export default function ScheduleSync({actor,board,today,disabled,send}:{actor:string;board:Board;today:string;disabled:boolean;send:(p:Record<string,unknown>)=>Promise<boolean>}){
- const [snapshot,S]=useState<Snapshot|null>(null),[busy,B]=useState(false),[msg,M]=useState(""),[selected,Q]=useState<string[]>([]),[open,O]=useState(true),[filter,F]=useState("diff");
- const rows=(snapshot?.items||[]).flatMap(r=>{
-  const o=linked(board.orders,r);
-  if(!o)return [];
-  if(r.end<=today&&o.stays.every(s=>s.end<=today))return [];
-  return [{r,o,c:compare(o,r,board.orders,board.rooms,today)}];
- });
- const different=rows.filter(x=>!x.c.same||x.c.reason);
- const safe=different.filter(x=>x.c.next);
- const unlinked=(snapshot?.items||[]).filter(r=>r.end>today&&r.status==="ACTIVE"&&!linked(board.orders,r));
- const localOnly=board.orders.filter(o=>active(o)&&orderBranch(o,board.rooms)==="refined"&&o.stays.some(s=>s.end>today)&&!o.noburi);
- const missing=board.orders.filter(o=>active(o)&&o.noburi&&o.stays.some(s=>s.end>today)&&snapshot&&!snapshot.items.some(r=>r.id===o.noburi?.id&&r.key===o.noburi?.key));
- async function read(){B(true);M("");S(null);Q([]);try{S(await scan(actor));M("Đã đọc lịch Noburi. Chọn dòng cần lấy về REM.")}catch(e){M((e as Error).message)}finally{B(false)}}
+ const [snapshot,S]=useState<FullSnapshot|null>(null),[busy,B]=useState(false),[msg,M]=useState(""),[selected,Q]=useState<string[]>([]),[open,O]=useState(true),[filter,F]=useState("diff"),[auto,A]=useState(false),[status,U]=useState("");
+ useEffect(()=>{const refresh=()=>{try{A(localStorage.getItem(autoKey(actor))==="1");U(localStorage.getItem(autoStatus(actor))||"")}catch{}};refresh();const t=setInterval(refresh,2000);return()=>clearInterval(t)},[actor]);
+ const rows=snapshot?decisions(board,snapshot,today):[];
+ const safe=rows.filter(x=>x.kind==="move"||x.kind==="import"),test=rows.filter(x=>x.kind==="cancel"),review=rows.filter(x=>x.kind==="review");
+ const picked=rows.filter(x=>selected.includes(x.key)&&x.next);
+ const visible=filter==="all"?rows:filter==="cancel"?test:filter==="review"?review:rows.filter(x=>x.kind!=="same");
+ async function read(){B(true);M("");S(null);Q([]);try{S(await scan(actor));M("Đã đọc. Kiểm tra và chọn đơn cần đồng bộ.")}catch(e){M((e as Error).message)}finally{B(false)}}
+ function toggleAuto(){const enable=!auto;if(enable&&!confirm("Tự đồng bộ lịch các đơn đã liên kết mỗi 5 phút? Không nhập đơn mới hoặc hủy đơn tự động."))return;try{localStorage.setItem(autoKey(actor),enable?"1":"0");A(enable);window.dispatchEvent(new Event("rem-refined-auto"));}catch{M("Không lưu được cấu hình trên Chrome.")}}
  async function apply(){
-  if(!snapshot||Date.now()-snapshot.at>300000){M("Bản đọc quá 5 phút. Hãy đọc lại trước khi lưu.");return}
-  const changes=safe.filter(x=>selected.includes(x.o.id)).map(x=>x.c.next!);
-  if(!changes.length)return;
-  const byId=new Map(changes.map(o=>[o.id,o]));
-  const err=validate(board.orders.map(o=>byId.get(o.id)||o),board.rooms);
-  if(err){M(err);return}
-  if(!confirm("Lấy "+changes.length+" thay đổi lịch Noburi về REM? Không thay đổi tiền, trạng thái hay gửi ngược Noburi."))return;
-  B(true);try{const ok=await send({op:"orders",branch:"refined",orders:changes});if(ok){Q([]);M("Đã lưu "+changes.length+" lịch vào REM.")}else M("Chưa lưu được. Kiểm tra thông báo của REM.")}finally{B(false)}
+  if(!snapshot||Date.now()-snapshot.at>300000){M("Bản đọc quá 5 phút. Hãy đọc lại.");return}
+  const keys=picked.map(x=>x.key);
+  if(!keys.length)return;
+  const result=applySelection(board,rows,keys);
+  if(result.error){M(result.error+" · Chọn lại nhóm đơn hoặc xử lý xung đột.");return}
+  const cancel=picked.filter(x=>x.kind==="cancel").length;
+  if(!confirm("Đồng bộ "+(picked.length-cancel)+" đơn theo Noburi"+(cancel?" và HỦY "+cancel+" đơn bạn xác nhận là test":"")+"? Không xóa vĩnh viễn, không gửi ngược Noburi."))return;
+  B(true);try{const ok=await send({op:"refinedFullSync",mode:"manual",snapshot,keys,confirmCancel:cancel>0});if(ok){Q([]);M("Đã lưu "+picked.length+" thay đổi vào REM. Đọc lại để kiểm tra.")}else M("Chưa lưu được. Kiểm tra thông báo REM.")}finally{B(false)}
  }
- const show=filter==="all"?rows:different;
  return <section className="sync34">
-  <div className="sync34head"><div><span className="sync34tag">REFINED SAIGON RIVERGATE</span><h2>Đồng bộ lịch căn hộ</h2><p>Ghép bằng mã căn và ID đơn. Giữ danh mục căn của REM.</p></div><button onClick={()=>O(!open)}>{open?"Thu gọn":"Mở rộng"}</button></div>
-  {open&&<><div className="sync34bar"><button className="sync34primary" disabled={busy||disabled} onClick={()=>void read()}>{busy?"Đang xử lý…":"Đọc lịch Noburi"}</button><a href="https://pms.noburi.vn/index.html" target="_blank" rel="noreferrer">Mở Noburi ↗</a><span>Chỉ đọc / đối chiếu · Chưa có API ghi lịch ngược</span></div>
+  <div className="sync34head"><div><span className="sync34tag">REFINED SAIGON RIVERGATE</span><h2>Đồng bộ toàn bộ lịch Noburi</h2><p>Ghép mã căn / ID đơn · Noburi → REM · Không ghi ngược.</p></div><button onClick={()=>O(!open)}>{open?"Thu gọn":"Mở rộng"}</button></div>
+  {open&&<><div className="sync34bar"><button className="sync34primary" disabled={busy||disabled} onClick={()=>void read()}>{busy?"Đang xử lý…":"Đọc toàn bộ lịch"}</button><a href="https://pms.noburi.vn/index.html" target="_blank" rel="noreferrer">Mở Noburi ↗</a><button disabled={busy} onClick={toggleAuto}>{auto?"● Tự đồng bộ: Bật":"○ Tự đồng bộ: Tắt"}</button><span>{status||"Mỗi 5 phút · chỉ đơn đã liên kết · giữ Chrome và REM mở."}</span></div>
   {msg&&<p role="status" className="sync34message">{msg}</p>}
-  {snapshot&&<><div className="sync34stats"><div><strong>{rows.length}</strong>Đã liên kết</div><div><strong>{safe.length}</strong>Có thể lấy về</div><div><strong>{different.length-safe.length}</strong>Cần kiểm tra</div><div><strong>{localOnly.length}</strong>Đơn REM chưa liên kết</div></div>
-  <div className="sync34bar"><label><input type="checkbox" checked={safe.length>0&&safe.every(x=>selected.includes(x.o.id))} onChange={e=>Q(e.target.checked?safe.map(x=>x.o.id):[])} disabled={busy||disabled||!safe.length}/> Chọn tất cả dòng hợp lệ</label><select value={filter} onChange={e=>F(e.target.value)}><option value="diff">Có khác biệt</option><option value="all">Tất cả đã liên kết</option></select><button className="sync34primary" onClick={()=>void apply()} disabled={busy||disabled||!safe.some(x=>selected.includes(x.o.id))}>Lấy {safe.filter(x=>selected.includes(x.o.id)).length} lịch về REM</button></div>
-  <div className="sync34scroll"><table><thead><tr><th></th><th>Đơn REM</th><th>Lịch REM</th><th>Lịch Noburi</th><th>Đối chiếu</th></tr></thead><tbody>{show.map(({o,r,c})=><tr key={o.id}><td><input aria-label={"Chọn "+o.id} type="checkbox" disabled={!c.next||busy||disabled} checked={!!c.next&&selected.includes(o.id)} onChange={e=>Q(e.target.checked?[...selected,o.id]:selected.filter(id=>id!==o.id))}/></td><td><b>{o.id}</b></td><td>{c.local}<small>{o.stays[0]?.start} → {o.stays[0]?.end}</small></td><td>{r.room}<small>{r.start} → {r.end}</small></td><td>{c.reason|| (c.same?"Khớp":"Có thể lấy về REM (chỉ lịch)")}</td></tr>)}</tbody></table>{!show.length&&<p>Không có dòng khác biệt đã liên kết.</p>}</div>
-  <details><summary>Đơn chưa liên kết · Noburi {unlinked.length} / REM {localOnly.length} / không tìm thấy nguồn {missing.length}</summary><p>Không tự tạo đơn trùng, không tự hủy và không ghép bằng tên khách. Đơn OTA mới vẫn theo luồng nhận đơn hiện tại.</p><div className="sync34scroll"><table><thead><tr><th>Nguồn</th><th>ID / mã đơn</th><th>Lịch / căn</th></tr></thead><tbody>{unlinked.map(r=><tr key={"n"+r.id}><td>Noburi</td><td>{r.id}</td><td>{r.room} · {r.start} → {r.end}</td></tr>)}{[...localOnly,...missing].map(o=><tr key={"o"+o.id}><td>REM</td><td>{o.id}</td><td>{o.stays.map(s=>(board.rooms.find(r=>r.id===s.room)?.code||"Chờ xếp")+" · "+s.start+" → "+s.end).join("; ")}</td></tr>)}</tbody></table></div></details>
-  <p className="sync34foot">Đọc {snapshot.pages} trang · bỏ qua {snapshot.excluded} dòng Deluxe / thiếu ID. Đơn đã nhận khách, khóa, Host, nhiều chặng, hủy hoặc trùng lịch không được tự sửa.</p></>}
+  {snapshot&&<><div className="sync34stats"><div><strong>{rows.filter(x=>x.kind==="same").length}</strong>Đã khớp</div><div><strong>{rows.filter(x=>x.kind==="move").length}</strong>Cập nhật lịch</div><div><strong>{rows.filter(x=>x.kind==="import").length}</strong>Nhập mới</div><div><strong>{test.length}</strong>Đơn REM chưa liên kết</div><div><strong>{review.length}</strong>Cần kiểm tra</div></div>
+  <div className="sync34bar"><label><input type="checkbox" checked={safe.length>0&&safe.every(x=>selected.includes(x.key))} onChange={e=>Q(e.target.checked?[...new Set([...selected,...safe.map(x=>x.key)])]:selected.filter(k=>!safe.some(x=>x.key===k)))} disabled={busy||disabled||!safe.length}/> Chọn các đơn có thể đồng bộ</label><select value={filter} onChange={e=>F(e.target.value)}><option value="diff">Có khác biệt</option><option value="all">Tất cả</option><option value="cancel">Đơn chưa liên kết</option><option value="review">Cần kiểm tra</option></select><button className="sync34primary" onClick={()=>void apply()} disabled={busy||disabled||!picked.length}>Xác nhận {picked.length} thay đổi</button></div>
+  <div className="sync34scroll"><table><thead><tr><th></th><th>Đơn / khách</th><th>Lịch REM</th><th>Lịch Noburi</th><th>Hành động</th></tr></thead><tbody>{visible.map(x=><tr key={x.key}><td><input aria-label={"Chọn "+x.id} type="checkbox" disabled={!x.next||busy||disabled} checked={!!x.next&&selected.includes(x.key)} onChange={e=>Q(e.target.checked?[...selected,x.key]:selected.filter(k=>k!==x.key))}/></td><td><b>{x.id}</b><small>{x.name}</small></td><td>{x.local}</td><td>{x.remote}</td><td><b>{({move:"Cập nhật",import:"Nhập mới",cancel:"Hủy đơn test",review:"Kiểm tra",same:"Khớp"})[x.kind]}</b><small>{x.reason}</small></td></tr>)}</tbody></table>{!visible.length&&<p>Không có dòng trong bộ lọc này.</p>}</div>
+  <p className="sync34foot">Đọc {snapshot.pages} trang · bỏ qua {snapshot.excluded} Deluxe / thiếu ID. Không tự hủy, không sao chép thanh toán; đơn có tài chính hoặc không nhận diện được cần kiểm tra. Đơn test hủy từng dòng sau xác nhận, không xóa vĩnh viễn.</p></>}
   </>}
  </section>
 }
