@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {db} from "../../Access";
 import Autopilot from "./Autopilot";
-import type {Proposal as AutoProposal} from "./autopilotModel";
+import {draftReferences,type Proposal as AutoProposal} from "./autopilotModel";
 import {BRANCH_NAMES,orderBranch,roomBranch,type Branch} from "../branches";
 import type {Board} from "../model";
 import {active} from "../../schedule";
@@ -149,7 +149,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
   <div className="p26-top"><div><h1>Quản lý giá OTA</h1><p>Soạn giá bán, kiểm tra kênh phân phối và đề xuất AI.</p></div><div className="p26-topactions"><button className="p26-ai" onClick={toggleAI}>✦ Phân tích AI</button><button onClick={exportCsv} disabled={!entries.length||!!invalidCount}>Xuất CSV</button><button className="p26-primary" disabled={!entries.length||!!invalidCount} onClick={openReview}>Xem &amp; xác nhận ({entries.length})</button></div></div>
   <div className="p26-branchbar"><div className="p26-tabs" role="group" aria-label="Chi nhánh">{(["rem","refined"] as const).map(b=><button type="button" disabled={aiBusy} key={b} aria-pressed={branch===b} onClick={()=>changeBranch(b)}><strong>{BRANCH_NAMES[b]}</strong><small>{b==="refined"?"1 giá gốc · 3 kênh":"Chờ kết nối OTA riêng"}</small></button>)}</div><span className="p26-tag">● Bản nháp · chưa gửi OTA</span></div>
   <div className="p26-rule" data-branch={branch}>{branch==="refined"?<><div><small>Expedia · giá khách / giá gốc</small><b>0,600</b></div><div><small>Booking · giá khách / giá gửi</small><b>0,478</b></div><div><small>Booking · tham chiếu từ Noburi</small><b>+28,39%</b></div><div className="p26-note">Giữ tỷ lệ hiện tại, chỉ mô phỏng giá. Không sửa cấu hình kênh, tồn hoặc mở/đóng phòng.</div></>:<><div><small>Chi nhánh REM</small><b>Chưa kết nối</b></div><div className="p26-note">Soạn giá dự kiến cho REM; chưa quy đổi hoặc gửi kênh khi chưa có API/hệ số riêng.</div></>}</div>
-  <Autopilot key={branch} branch={branch} today={today} onApply={applyAutopilot}/>
+  <Autopilot key={branch} branch={branch} today={today} onApply={applyAutopilot} draftRefs={loaded===loadToken?draftReferences(draft,branch,today):{}}/>
   <div className="p26-panel">
    <div className="p26-sectiontop"><div><h2>Chỉnh giá hàng loạt</h2><p>Chọn hạng, ngày và nhập một mức giá.</p></div><button className="p26-ghost" onClick={()=>setBulkOpen(v=>!v)}>{bulkOpen?"Thu gọn ↑":"Chỉnh hàng loạt ↓"}</button></div>
    {bulkOpen&&<><div className="p26-bulkfields">

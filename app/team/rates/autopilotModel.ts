@@ -1,20 +1,46 @@
 import type {Board} from "../model";
 import {orderBranch,roomBranch,type Branch} from "../branches";
 import {active,nights} from "../../schedule";
-import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,weekend,type PriceRoom,type Demand} from "./priceModel";
-export type Policy={enabled:boolean;market:boolean;down:number;up:number;floors:Partial<Record<PriceRoom,number>>};
-export const defaults:Policy={enabled:false,market:false,down:15,up:15,floors:{}};
+import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,weekend,readKey,target,type Drafts,type PriceRoom,type Demand} from "./priceModel";
+export type References=Partial<Record<PriceRoom,number>>;
+export type Policy={enabled:boolean;market:boolean;down:number;up:number;floors:References;references:References};
+export const defaults:Policy={enabled:false,market:false,down:15,up:15,floors:{},references:{}};
 export type Quote={room:PriceRoom;date:string;price:number;url:string;listing:string};
 export type Market={status:string;quotes:Quote[]};
 export type Proposal={id:string;room:PriceRoom;date:string;demand:Demand;base:number|null;price:number|null;pct:number|null;basis:string;sample:number;reason:string;quote?:Quote};
 export type Run={id:string;branch:Branch;slot:string;started_at:string;finished_at:string|null;status:string;message:string;proposals:Proposal[];market:Market|null};
+export function validateReferences(v:unknown):References|null{
+ if(!v||typeof v!=="object"||Array.isArray(v))return null;
+ const out:References={};
+ for(const [r,n] of Object.entries(v)){if(!PRICE_ROOMS.includes(r as PriceRoom)||!amountOK(n)||n<10000)return null;out[r as PriceRoom]=n}
+ return out;
+}
+function median(values:number[]){
+ if(!values.length)return null;const a=[...values].sort((x,y)=>x-y);
+ return Math.round((a[Math.floor((a.length-1)/2)]+a[Math.ceil((a.length-1)/2)])/2);
+}
+// Existing branch-local draft, never a live OTA quote. Take one stable anchor per class.
+export function draftReferences(draft:Drafts,branch:Branch,today:string):References{
+ const out:References={};
+ for(const room of PRICE_ROOMS){
+  const values=Object.entries(draft).flatMap(([k,d])=>{
+   const id=readKey(k);
+   if(!id||id.branch!==branch||id.room!==room||id.date<today||id.date>dateAdd(today,30))return [];
+   const price=target(branch,d);return amountOK(price)&&price>=10000?[price]:[];
+  });
+  const ref=median(values);if(ref!==null)out[room]=ref;
+ }
+ return out;
+}
 export function validatePolicy(v:unknown):Policy|null{
  if(!v||typeof v!=="object")return null;
  const x=v as Policy;
  if(typeof x.enabled!=="boolean"||typeof x.market!=="boolean"||!Number.isInteger(x.down)||x.down<0||x.down>30||!Number.isInteger(x.up)||x.up<0||x.up>30||!x.floors||typeof x.floors!=="object"||Array.isArray(x.floors))return null;
  const floors:Policy["floors"]={};
  for(const [r,n] of Object.entries(x.floors)){if(!PRICE_ROOMS.includes(r as PriceRoom)||!amountOK(n))return null;floors[r as PriceRoom]=n}
- return {enabled:x.enabled,market:x.market,down:x.down,up:x.up,floors};
+ const references=x.references===undefined?{}:validateReferences(x.references);
+ if(!references)return null;
+ return {enabled:x.enabled,market:x.market,down:x.down,up:x.up,floors,references};
 }
 export function occupancy(b:Board,branch:Branch,r:PriceRoom,d:string):Demand{
  const ids=new Set(b.rooms.filter(u=>u.active&&!u.maintenance&&u.kind==="internal"&&u.type===r&&roomBranch(u)===branch).map(u=>u.id));
@@ -29,6 +55,8 @@ export function occupancy(b:Board,branch:Branch,r:PriceRoom,d:string):Demand{
  }
  return {capacity:ids.size,assigned:assigned.size,pending,outside};
 }
+// Ignore implausible PMS totals per night; such orders need review, not automatic price anchoring.
+const plausiblePmsNight=(n:number)=>amountOK(n)&&n>=100000&&n<=20000000;
 export function historical(b:Board,branch:Branch,r:PriceRoom,today:string){
  const values:number[]=[];
  for(const o of b.orders){
@@ -36,26 +64,41 @@ export function historical(b:Board,branch:Branch,r:PriceRoom,today:string){
   const s=o.stays[0],n=nights(s.start,s.end);
   if(s.type!==r||!dateOK(s.start)||!dateOK(s.end)||s.end>today||s.end<dateAdd(today,-90)||!Number.isInteger(n)||n<=0)continue;
   // Gross recorded in PMS is only a historical reference, not a verified OTA customer rate.
-  const p=Math.round(o.gross/n);if(p>=10000&&amountOK(p))values.push(p);
+  const p=Math.round(o.gross/n);if(plausiblePmsNight(p))values.push(p);
  }
  values.sort((a,b)=>a-b);
  return {count:values.length,median:values.length>=3?Math.round((values[Math.floor((values.length-1)/2)]+values[Math.ceil((values.length-1)/2)])/2):null};
 }
+// A confirmed one-room order can supply a fallback even before check-out.
+// Recorded Gross/nights is not independently verified guest-visible rate or market data.
+export function bookingReference(b:Board,branch:Branch,r:PriceRoom,today:string){
+ const values:number[]=[];
+ for(const o of b.orders){
+  if(!["Đã xác nhận","Đã check-in","Đã check-out"].includes(o.status)||o.stays.length!==1||orderBranch(o,b.rooms)!==branch||!amountOK(o.gross))continue;
+  const s=o.stays[0];
+  if(s.type!==r||!dateOK(s.start)||!dateOK(s.end)||s.end<dateAdd(today,-90)||s.start>dateAdd(today,60))continue;
+  const n=nights(s.start,s.end);if(!Number.isInteger(n)||n<=0)continue;
+  const value=Math.round(o.gross/n);
+  if(plausiblePmsNight(value))values.push(value);
+ }
+ return {count:values.length,median:median(values)};
+}
 export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Market|null):Proposal[]{
  return PRICE_ROOMS.flatMap(room=>{
-  const h=historical(b,branch,room,today);
+  const h=historical(b,branch,room,today), bookedRef=bookingReference(b,branch,room,today), ref=p.references?.[room]??null;
   return Array.from({length:7},(_,i)=>{
    const date=dateAdd(today,i),demand=occupancy(b,branch,room,date);
    const quotes=market?.quotes.filter(q=>q.room===room&&q.date===date).sort((a,b)=>a.price-b.price)||[];
    const quote=quotes[Math.floor(quotes.length/2)];
-   const base=h.median??quote?.price??null;
-   const basis=h.median!==null?"Gross lịch sử":quote?"AI tìm giá công khai":"Thiếu dữ liệu";
+   const base=h.median??quote?.price??ref??bookedRef.median;
+   const basis=h.median!==null?"Gross lịch sử ("+h.count+" đơn)":quote?"AI tìm giá công khai":ref!==null?"Giá tham chiếu đã lưu":bookedRef.median!==null?"Gross đơn PMS ("+bookedRef.count+" đơn)":"Thiếu dữ liệu";
+   const sample=h.median!==null?h.count:quote||ref!==null?0:bookedRef.count;
    let pct=0,reason="",price:number|null=null;
    const booked=demand.assigned+demand.pending;
    const ratio=demand.capacity?booked/demand.capacity:null;
    if(!demand.capacity)reason="Chưa có tồn nội bộ; xác nhận nguồn Host và chi phí trước khi bán.";
    else if(booked>=demand.capacity)reason="Đã xếp/chờ đủ sức chứa nội bộ; không tạo giá bán mới.";
-   else if(!base)reason="Cần ít nhất 3 đơn hoàn tất có Gross hoặc giá thị trường cùng ngày/hạng.";
+   else if(!base)reason="Chưa có giá tham chiếu. Cần đơn xác nhận có Gross, giá đã soạn hoặc nguồn thị trường.";
    else {
     if(ratio!==null&&ratio<.3)pct=i<=1?-15:i<=3?-10:-5;
     else if(ratio!==null&&ratio<.6)pct=i<=2?-10:-5;
@@ -74,7 +117,8 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     const candidate=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},0,p.down,p.up);
     if(candidate!==null&&fromEntry(branch,branch==="refined"?"expedia":"planned",candidate))price=candidate;
    }
-   return {id:priceKey(branch,room,date),room,date,demand,base,price,pct:price===null?null:pct,basis,sample:h.count,reason,...(quote?{quote}:{})};
+   if(price!==null&&sample>0&&sample<3)reason+=" Mẫu ít, chỉ tham khảo.";
+   return {id:priceKey(branch,room,date),room,date,demand,base,price,pct:price===null?null:pct,basis,sample,reason,...(quote?{quote}:{})};
   });
  });
 }

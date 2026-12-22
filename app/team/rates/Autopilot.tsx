@@ -2,33 +2,37 @@
 import {useEffect,useState} from "react";
 import {db} from "../../Access";
 import {BRANCH_NAMES,type Branch} from "../branches";
-import {defaults,validatePolicy,type Policy,type Run,type Proposal} from "./autopilotModel";
+import {defaults,validatePolicy,type Policy,type Run,type Proposal,type References} from "./autopilotModel";
 import {PRICE_ROOMS,dateAdd} from "./priceModel";
 type State={policy:Policy;runs:Run[];cronConfigured:boolean;duplicate?:boolean};
 const money=(v:number|null)=>v===null?"—":v.toLocaleString("vi-VN")+" ₫";
 const fmt=(s:string)=>new Date(s).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short"});
 const label=(r:string)=>r==="Studio sofa"?"Studio Sofa Bed":r;
-async function action(branch:Branch,op:string,policy?:Policy,signal?:AbortSignal):Promise<State>{
+async function action(branch:Branch,op:string,policy?:Policy,signal?:AbortSignal,references?:References):Promise<State>{
  const token=(await db().auth.getSession()).data.session?.access_token;
  if(!token)throw Error("Phiên đăng nhập hết hạn.");
- const r=await fetch("/api/price-autopilot",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({op,branch,policy}),signal:signal??AbortSignal.timeout(65000)});
+ const r=await fetch("/api/price-autopilot",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({op,branch,policy,references}),signal:signal??AbortSignal.timeout(65000)});
  const x=await r.json();if(!r.ok)throw Error(x.error||"Không lấy được Autopilot.");
  if(!validatePolicy(x.policy)||!Array.isArray(x.runs))throw Error("Kết quả chưa hợp lệ.");
  return x;
 }
-export default function Autopilot({branch,today,onApply}:{branch:Branch;today:string;onApply:(rows:Proposal[])=>void}){
+export default function Autopilot({branch,today,onApply,draftRefs}:{branch:Branch;today:string;onApply:(rows:Proposal[])=>void;draftRefs:References}){
  const [data,setData]=useState<State|null>(null),[policy,setPolicy]=useState<Policy>(defaults),[busy,setBusy]=useState("load"),[error,setError]=useState(""),[notice,setNotice]=useState(""),[expanded,setExpanded]=useState(false);
  useEffect(()=>{
-  const ac=new AbortController();action(branch,"status",undefined,ac.signal).then(v=>{if(!ac.signal.aborted){setData(v);setPolicy(v.policy)}}).catch(e=>{if(!ac.signal.aborted)setError(e.message)}).finally(()=>{if(!ac.signal.aborted)setBusy("")});
+  const ac=new AbortController();action(branch,"status",undefined,ac.signal).then(v=>{if(!ac.signal.aborted){setData(v);setPolicy(validatePolicy(v.policy)!)}}).catch(e=>{if(!ac.signal.aborted)setError(e.message)}).finally(()=>{if(!ac.signal.aborted)setBusy("")});
   return ()=>ac.abort();
  },[branch]);
  async function submit(op:"status"|"save"|"run"){
   if(busy)return;
   setBusy(op);setError("");setNotice("");
   try{
-   const v=await action(branch,op,op==="save"?policy:undefined);setData(v);setPolicy(v.policy);
+   const v=await action(branch,op,op==="save"?policy:undefined,undefined,op==="run"?draftRefs:undefined);setData(v);setPolicy(validatePolicy(v.policy)!);
    if(op==="save")setNotice("Đã lưu cấu hình riêng của "+BRANCH_NAMES[branch]+".");
-   if(op==="run")setNotice(v.duplicate?"Đã có lần chạy trong khung 30 phút này. Hiển thị kết quả gần nhất.":"Đã hoàn thành đề xuất. Chưa gửi OTA.");
+   if(op==="run"){
+    const latest=v.runs.find(r=>r.status==="done");
+    const n=latest?.proposals.filter(r=>r.price!==null).length??0;
+    setNotice(v.duplicate?"Đã có lần chạy thủ công trong 5 phút này. Hiển thị kết quả gần nhất.":n?"Đã tạo "+n+" giá đề xuất. Chưa gửi OTA.":"Đã phân tích nhưng chưa đủ dữ liệu giá hoặc đã đủ sức chứa; không gửi OTA.");
+   }
   }catch(e){setError(e instanceof Error?e.message:"Chưa hoàn thành.")}finally{setBusy("")}
  }
  const last=data?.runs[0],run=data?.runs.find(x=>x.status==="done");
@@ -36,10 +40,10 @@ export default function Autopilot({branch,today,onApply}:{branch:Branch;today:st
  const valid=rows.filter(x=>x.price!==null),safe=valid.filter(x=>x.demand.capacity>0&&x.demand.assigned+x.demand.pending<x.demand.capacity);
  const host=valid.length-safe.length;
  const days=Array.from({length:7},(_,i)=>dateAdd(today,i));
- const dirty=!!data&&JSON.stringify(policy)!==JSON.stringify(data.policy);
+ const dirty=!!data&&JSON.stringify(policy)!==JSON.stringify(validatePolicy(data.policy));
  const lastStatus=last?.status==="running"?(Date.now()-Date.parse(last.started_at)>120000?"Chưa hoàn tất · chờ khung tiếp theo":"Đang tính"):last?.status==="done"?"Hoàn thành":last?"Lỗi":"Chưa chạy";
  return <section className="p26-panel ap30" aria-label="Revenue Autopilot">
-  <div className="ap30-head"><div><div className="ap30-eyebrow">REVENUE AUTOPILOT</div><h2>Tự động đề xuất giá</h2><p>7 ngày tới · {BRANCH_NAMES[branch]} · không cần nhập giá từng ô</p></div><div className="ap30-actions"><span className="ap30-lock">🔒 Chưa kết nối ghi OTA</span><button disabled={!!busy} onClick={()=>submit("status")}>{busy==="status"?"Đang tải…":"↻ Làm mới"}</button><button className="p26-primary" disabled={!!busy||!data||dirty} onClick={()=>submit("run")}>{busy==="run"?"Đang phân tích…":"Tạo đề xuất ngay"}</button></div></div>
+  <div className="ap30-head"><div><div className="ap30-eyebrow">REVENUE AUTOPILOT</div><h2>Tự động đề xuất giá</h2><p>7 ngày tới · {BRANCH_NAMES[branch]} · có dự phòng theo đơn PMS và bản giá đang soạn</p></div><div className="ap30-actions"><span className="ap30-lock">🔒 Chưa kết nối ghi OTA</span><button disabled={!!busy} onClick={()=>submit("status")}>{busy==="status"?"Đang tải…":"↻ Làm mới"}</button><button className="p26-primary" disabled={!!busy||!data||dirty} onClick={()=>submit("run")}>{busy==="run"?"Đang phân tích…":"Tạo đề xuất ngay"}</button></div></div>
   <div className="ap30-kpis"><div><small>Lịch tự động</small><strong>{data?.policy.enabled?data.cronConfigured?"Đã yêu cầu bật":"Thiếu khóa lịch":data?"Tạm dừng":"—"}</strong><span>30 phút/lần khi đã cài lịch SQL</span></div><div><small>Đề xuất có giá</small><strong>{run?valid.length+"/28":"—"}</strong><span>{host?host+" ô Host cần kiểm tra":"Chỉ đề xuất, chưa đăng bán"}</span></div><div><small>Tra thị trường AI</small><strong>{data?.policy.market?"1 lần/ngày":"Tắt"}</strong><span>Dùng chung hai chi nhánh · có phí API</span></div><div><small>Lần chạy gần nhất</small><strong>{lastStatus}</strong><span>{last?fmt(last.started_at):"Chưa có nhật ký"}</span></div></div>
   {error&&<div role="alert" className="p26-message p26-warn">{error}</div>}{notice&&<div role="status" className="p26-message p26-success">{notice}</div>}
   <div className="ap30-settings"><div className="ap30-settinghead"><div><h3>Quy tắc vận hành</h3><p>Giới hạn tính trên giá tham chiếu gốc, không giảm cộng dồn mỗi lần chạy.</p></div><button onClick={()=>setExpanded(v=>!v)}>{expanded?"Thu gọn":"Cấu hình"}</button></div>
@@ -48,11 +52,11 @@ export default function Autopilot({branch,today,onApply}:{branch:Branch;today:st
     <label className="ap30-switch"><input type="checkbox" checked={policy.market} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,market:e.target.checked})}/><span><b>Tự tra giá thị trường bằng AI</b><small>1 lần/ngày toàn hệ thống, dùng hạn mức AI hiện có.</small></span></label>
     <label className="p26-field">Giảm tối đa (%)<input type="number" min="0" max="30" value={policy.down} disabled={!!busy} onChange={e=>setPolicy({...policy,down:Math.max(0,Math.min(30,Math.trunc(+e.target.value)||0))})}/></label>
     <label className="p26-field">Tăng tối đa (%)<input type="number" min="0" max="30" value={policy.up} disabled={!!busy} onChange={e=>setPolicy({...policy,up:Math.max(0,Math.min(30,Math.trunc(+e.target.value)||0))})}/></label>
-   </div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Giá sàn {label(r)} (₫)<input type="text" inputMode="numeric" placeholder="Chưa đặt" value={policy.floors[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),floors={...policy.floors};if(n)floors[r]=n;else delete floors[r];setPolicy({...policy,floors})}}/></label>)}</div><div className="p26-bulkfoot"><span>Giá sàn tùy chọn cho đề xuất. Muốn gửi tự động sau này phải có giá sàn và tồn OTA/Host được xác minh.</span><button className="p26-primary" disabled={!data||!!busy||!dirty} onClick={()=>submit("save")}>{busy==="save"?"Đang lưu…":"Lưu cấu hình"}</button></div></>}
+   </div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá tham chiếu dự phòng (khách thấy / đêm)</h3><p>Khi thiếu dữ liệu, lần tạo đề xuất sẽ lưu một lần giá trung vị theo hạng từ bản nháp hiện có nếu chưa đặt. Không lấy giá đề xuất mới làm giá gốc.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Tham chiếu {label(r)} (₫)<input type="text" inputMode="numeric" placeholder={draftRefs[r]?"Bản nháp: "+draftRefs[r]?.toLocaleString("vi-VN"):"Tự dùng đơn PMS"} value={policy.references[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),references={...policy.references};if(n)references[r]=n;else delete references[r];setPolicy({...policy,references})}}/></label>)}</div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá sàn</h3><p>Giới hạn giảm giá khi có số tiền tham chiếu.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Giá sàn {label(r)} (₫)<input type="text" inputMode="numeric" placeholder="Chưa đặt" value={policy.floors[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),floors={...policy.floors};if(n)floors[r]=n;else delete floors[r];setPolicy({...policy,floors})}}/></label>)}</div><div className="p26-bulkfoot"><span>Giá sàn tùy chọn cho đề xuất. Muốn gửi tự động sau này phải có giá sàn và tồn OTA/Host được xác minh.</span><button className="p26-primary" disabled={!data||!!busy||!dirty||!validatePolicy(policy)} onClick={()=>submit("save")}>{busy==="save"?"Đang lưu…":"Lưu cấu hình"}</button></div></>}
   </div>
-  {run?<><div className="ap30-settinghead"><div><h3>Lịch giá đề xuất</h3><p>{fmt(run.started_at)} · {run.market?.status||"Dùng lịch sử PMS; không tra web."}</p></div><button className="p26-primary" disabled={!safe.length||!!busy} onClick={()=>{if(confirm("Chép "+safe.length+" đề xuất căn nội bộ vào bản nháp? Có thể ghi đè bản nháp cũ. Không gửi OTA."))onApply(safe)}}>Chép {safe.length} giá vào bản nháp</button></div>
+  {run?<><div className="ap30-settinghead"><div><h3>Lịch giá đề xuất</h3><p>{fmt(run.started_at)} · {run.market?.status||"Dùng giá PMS và tham chiếu; không tra web."}</p></div><button className="p26-primary" disabled={!safe.length||!!busy} onClick={()=>{if(confirm("Chép "+safe.length+" đề xuất căn nội bộ vào bản nháp? Có thể ghi đè bản nháp cũ. Không gửi OTA."))onApply(safe)}}>Chép {safe.length} giá vào bản nháp</button></div>
    <div className="ap30-grid"><table><thead><tr><th>Hạng căn</th>{days.map(d=><th key={d}>{d.slice(8)}/{d.slice(5,7)}</th>)}</tr></thead><tbody>{PRICE_ROOMS.map(r=><tr key={r}><th>{label(r)}</th>{days.map(d=>{const x=rows.find(p=>p.room===r&&p.date===d);return <td key={d} className={x?.price!=null?(x.demand.capacity?"ap30-has":"ap30-host"):""} title={x?.reason}><small>{x?.demand.capacity?x.demand.assigned+x.demand.pending+"/"+x.demand.capacity+" xếp/chờ":x?"Host / chưa rõ tồn":"—"}</small><b>{money(x?.price??null)}</b><small>{x?.price!=null?x.basis:"Không đề xuất"}</small>{x?.quote&&<a href={x.quote.url} target="_blank" rel="noopener noreferrer">Nguồn AI</a>}{x?.reason&&<small className="ap30-reason">{x.reason}</small>}</td>})}</tr>)}</tbody></table></div>
-   <p className="ap30-note">Lịch sử Gross là tham chiếu theo đêm, không phải giá OTA hiện hành. Công suất chỉ tính nội bộ và đơn chờ; giá Host chỉ để xem, không chép tự động. Không đảm bảo đầy phòng hoặc mức lợi nhuận.</p>
+   <p className="ap30-note">Nguồn: Gross PMS hoặc giá tham chiếu đã lưu; không phải giá OTA hiện hành. Thiếu giá thị trường vẫn tính từ dữ liệu nội bộ nếu có. Công suất chỉ tính nội bộ và đơn chờ; giá Host chỉ để xem, không chép tự động. Không đảm bảo đầy phòng hoặc mức lợi nhuận.</p>
   </>:<div className="ap30-empty">{busy?"Đang tải dữ liệu…":"Chưa có kết quả. Bấm Tạo đề xuất ngay để chạy lần đầu, không cần nhập bảng giá."}</div>}
   {!!data?.runs.length&&<details className="ap30-log"><summary>Nhật ký chạy gần đây</summary>{data.runs.map(r=><div key={r.id}><span>{fmt(r.started_at)}</span><b>{r.status==="done"?"Hoàn thành":r.status==="error"?"Lỗi":"Đang/chưa hoàn tất"}</b><span>{r.message}</span></div>)}</details>}
  </section>

@@ -2,7 +2,7 @@ import {createClient} from "@supabase/supabase-js";
 import {timingSafeEqual} from "node:crypto";
 import {isBranch,type Branch} from "../../team/branches";
 import {unpack} from "../../team/alerts/unpack";
-import {defaults,generate,validatePolicy,type Market,type Policy} from "../../team/rates/autopilotModel";
+import {defaults,generate,validatePolicy,validateReferences,type Market,type Policy} from "../../team/rates/autopilotModel";
 import {vnToday} from "../../team/rates/priceModel";
 import {findMarket} from "./market";
 export const maxDuration=60;
@@ -18,7 +18,7 @@ function cronAuth(req:Request){
 }
 async function getPolicy(db:DB,branch:Branch){
  const {data,error}=await db.from(policies).select("config").eq("branch",branch).maybeSingle();dbCheck(error);
- if(!data)return {...defaults,floors:{}};
+ if(!data)return {...defaults,floors:{},references:{}};
  const p=validatePolicy(data.config);if(!p)throw new Problem("Cấu hình Autopilot không hợp lệ.");return p;
 }
 async function state(db:DB,branch:Branch){
@@ -42,8 +42,10 @@ async function dailyMarket(db:DB,today:string):Promise<Market>{
 }
 async function run(db:DB,branches:{branch:Branch;policy:Policy}[],mode:"manual"|"cron"){
  const now=new Date(),today=vnToday();
- // Both triggers share the half-hour slot, so retries do not repeat work or paid searches.
- const slot=new Date(Math.floor(now.getTime()/1800000)*1800000).toISOString();
+ // Cron remains half-hourly. Admin manual runs have independent 5-minute slots.
+ // Daily AI lookup remains shared and atomic, so a retry cannot spend extra AI quota.
+ const ms=mode==="manual"?300000:1800000;
+ const slot=new Date(Math.floor(now.getTime()/ms)*ms+(mode==="manual"?1000:0)).toISOString();
  const claimed:{id:string;branch:Branch;policy:Policy}[]=[];
  for(const b of branches){
   const {data,error}=await db.from(runs).insert({branch:b.branch,slot,trigger:mode,status:"running",message:"Đang tính đề xuất.",policy:b.policy}).select("id").single();
@@ -100,7 +102,17 @@ export async function POST(req:Request){
    return json(await state(db,p.branch));
   }
   if(p.op==="run"){
-   const done=await run(db,[{branch:p.branch,policy:await getPolicy(db,p.branch)}],"manual");
+   let policy=await getPolicy(db,p.branch);
+   if(p.references!==undefined){
+    const refs=validateReferences(p.references);if(!refs)return json({error:"Giá tham chiếu không hợp lệ."},400);
+    // Seed missing types once from the current draft; never overwrite saved anchors or compound reductions.
+    const added=Object.entries(refs).filter(([r])=>!policy.references[r as keyof typeof policy.references]);
+    if(added.length){
+     policy={...policy,references:{...policy.references,...Object.fromEntries(added)}};
+     const {error:e}=await db.from(policies).upsert({branch:p.branch,enabled:policy.enabled,config:policy,updated_at:new Date().toISOString()});dbCheck(e);
+    }
+   }
+   const done=await run(db,[{branch:p.branch,policy}],"manual");
    return json({...await state(db,p.branch),duplicate:!done});
   }
   return json({error:"Thao tác không hợp lệ."},400);
