@@ -363,7 +363,7 @@
     "expedia": 0.65,
     "booking": 0.478,
     "location": "Bùi Viện, Quận 1, TP.HCM",
-    "write": false,
+    "write": true,
     "rooms": [
       {
         "id": "f1a0398c-dc29-49c0-b2d7-9c27e3a28a3e",

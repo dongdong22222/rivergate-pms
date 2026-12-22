@@ -13,7 +13,7 @@ function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
   const runtime=(globalThis as unknown as {chrome?:{runtime?:{sendMessage:(id:string,m:unknown,cb:(r:Reply)=>void)=>void;lastError?:unknown}}}).chrome?.runtime;
   if(!runtime?.sendMessage)return reject(Error("Chưa có tiện ích."));
   const timer=setTimeout(()=>reject(Error("Tiện ích chưa phản hồi.")),35000);
-  try{runtime.sendMessage(MULTI_EXTENSION,{v:41,actor,cmd,...extra},r=>{clearTimeout(timer);if(runtime.lastError||!r||r.note)reject(Error(r?.note||"Chưa kết nối V4.5."));else resolve(r)})}catch(e){clearTimeout(timer);reject(e)}
+  try{runtime.sendMessage(MULTI_EXTENSION,{v:41,actor,cmd,...extra},r=>{clearTimeout(timer);if(runtime.lastError||!r||r.note)reject(Error(r?.note||"Chưa kết nối V4.5A."));else resolve(r)})}catch(e){clearTimeout(timer);reject(e)}
  });
 }
 export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
@@ -54,8 +54,8 @@ export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
  },[actor]);
  if(!show)return null;
  return <section style={{margin:"12px",padding:"14px",background:"#eff7f4",border:"1px solid #c4dad4",borderRadius:"10px",color:"#174942"}}>
- <b>Revenue Autopilot · V4.5</b><p>{status?.on?(status.write?"Đang theo dõi · Bến Thành tự gửi có giới hạn":"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V4.5 để bật."}</p>
- <small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), không tự gửi. Không tự mở bán hay thay đổi tồn.</small>
+ <b>Revenue Autopilot · V4.5A</b><p>{status?.on?(status.write?"Đang theo dõi · Bến Thành tự gửi có giới hạn":"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V4.5A để bật."}</p>
+ <small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), chỉ gửi thủ công có xác nhận 4 hạng đã map Expedia. Không tự mở bán hay thay đổi tồn.</small>
  {status?.on&&Object.entries(status.branches).map(([k,b])=><details key={k} style={{marginTop:"8px"}}><summary>{k==="hikari"?"Hikari":"Bến Thành"} · {b.message} · PMS {b.coverage}/{b.count}</summary><p>Kiểm tra: {b.at?new Date(b.at).toLocaleString("vi-VN"):"—"} · AI: {b.aiAt?new Date(b.aiAt).toLocaleString("vi-VN"):"—"}</p>{b.proposals?.length>0&&<div style={{maxHeight:"200px",overflow:"auto"}}>{b.proposals.map(p=><div key={p.room+"|"+p.date}>{p.date} · {p.room} · {p.price.toLocaleString("vi-VN")} đ</div>)}</div>}</details>)}
  </section>
 }
