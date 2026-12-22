@@ -1,4 +1,5 @@
 import {expectedNet,EXPECTED_PAYOUT_BP} from "../commission";
+import {budgetBand,budgetPrice} from "./budget";
 import config from "./config.json";
 import {isHost,hostFloor,readQuotes,validQuoteOn} from "./host";
 import {dateOK,dateAdd,vnToday} from "../priceModel";
@@ -47,12 +48,13 @@ export function validateSuggestions(raw:unknown,input:NonNullable<ReturnType<typ
  for(const s of raw.slice(0,180)){
   const c=by.get(s?.id);if(!c||seen.has(c.id)||!validPrice(s.price)||s.price>(input.host?60000000:20000000)||typeof s.reason!=="string")continue;
   const floor=input.host?c.hostFloor:null;
-  const price=floor!==null?Math.max(floor,s.price):s.price;
+  const band=input.branch==="benthanh"?budgetBand(c.room,c.date):null;
+  const price=band?budgetPrice(s.price,c.current,band):floor!==null?Math.max(floor,s.price):s.price;
   const maxGuest=Math.floor(100000000*properties[input.branch].expedia);
   if(price>maxGuest||(!input.host&&price>20000000))continue;
   // If the old guest price is below the host floor, raising to the floor is allowed even beyond +30%.
   if(c.current){const min=Math.max(Math.ceil(c.current*.7),floor??0),max=Math.max(Math.floor(c.current*1.3),floor??0);if(price<min||price>max)continue}
-  const reason=(price!==s.price?"Nâng tới giá sàn Host. ":"")+(input.host&&!c.hostConfirmed?"Chưa xác nhận Host; chỉ dự kiến. ":"")+s.reason;
+  const reason=(price!==s.price?(band?"Điều chỉnh theo khung Bến Thành và giới hạn 30%. ":"Nâng tới giá sàn Host. "):"")+(input.host&&!c.hostConfirmed?"Chưa xác nhận Host; chỉ dự kiến. ":"")+s.reason;
   seen.add(c.id);out.push({id:c.id,price,reason:reason.slice(0,180)});
  }
  return out;
