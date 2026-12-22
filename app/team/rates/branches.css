@@ -60,3 +60,7 @@
 @media(max-width:420px){.ap30-form{grid-template-columns:1fr}.ap30-actions{width:100%}.ap30-actions button{flex:1}.ap30-lock{width:100%}.ap30-kpis>div{padding:10px}.ap30-kpis span{font-size:10px}}
 .price26 .ap30-head .p26-primary:hover:not(:disabled){background:#dbfaed;color:#124a43;border-color:#dbfaed}
 .price26 .ap30 .ap30-note{margin:10px 16px}
+
+/* V3.1A rolling price plan */
+.ap31-range{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 16px 12px;color:#486964;font-size:12px}.ap31-range>div{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.price26 .ap31-range button[aria-pressed=true]{background:#155c56;color:#fff;border-color:#155c56}.ap30-grid .ap31-up{color:#087d58;font-weight:650}.ap30-grid .ap31-down{color:#a66a16;font-weight:650}.ap30-grid th:first-child{width:125px}.ap30-grid td small{overflow-wrap:anywhere}
+@media(max-width:560px){.ap31-range{margin:10px}.ap31-range>div{width:100%}.ap31-range>div button{flex:1}}

@@ -134,7 +134,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
    if(!item||(!next[p.id]&&Object.keys(next).length>=1200))continue;
    next[p.id]=item;delete bad[p.id];changed++;
   }
-  setDraft(next);setInvalid(bad);setFrom(today);setRoomFilter("all");setReview(false);setError("");setStatus("Đã chép "+changed+" giá Autopilot vào bản nháp. Chưa gửi OTA.");
+  setDraft(next);setInvalid(bad);setFrom(today);if(rows.some(p=>p.date>=dateAdd(today,14)))setCount(31);setRoomFilter("all");setReview(false);setError("");setStatus("Đã chép "+changed+" giá Autopilot vào bản nháp. Chưa gửi OTA.");
   setTimeout(()=>root.current?.querySelector(".p26-calendar")?.scrollIntoView({behavior:"smooth",block:"start"}),50);
  }
  function exportCsv(){

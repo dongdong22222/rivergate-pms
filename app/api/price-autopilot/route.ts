@@ -1,9 +1,9 @@
 import {createClient} from "@supabase/supabase-js";
-import {timingSafeEqual} from "node:crypto";
+import {timingSafeEqual,createHash} from "node:crypto";
 import {isBranch,type Branch} from "../../team/branches";
 import {unpack} from "../../team/alerts/unpack";
 import {defaults,generate,validatePolicy,validateReferences,type Market,type Policy} from "../../team/rates/autopilotModel";
-import {vnToday} from "../../team/rates/priceModel";
+import {vnToday,PRICE_ROOMS} from "../../team/rates/priceModel";
 import {findMarket} from "./market";
 export const maxDuration=60;
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -23,8 +23,14 @@ async function getPolicy(db:DB,branch:Branch){
 }
 async function state(db:DB,branch:Branch){
  const policy=await getPolicy(db,branch);
- const {data,error}=await db.from(runs).select("*").eq("branch",branch).order("started_at",{ascending:false}).limit(8);dbCheck(error);
- return {policy,runs:data||[],cronConfigured:(process.env.REM_AUTOPILOT_SECRET||"").length>=32};
+ const {data,error}=await db.from(runs).select("id,branch,slot,trigger,started_at,finished_at,status,message").eq("branch",branch).order("started_at",{ascending:false}).limit(8);dbCheck(error);
+ const {data:detail,error:de}=await db.from(runs).select("*").eq("branch",branch).eq("status","done").order("started_at",{ascending:false}).limit(1).maybeSingle();dbCheck(de);
+ const recent=(data||[]).map(r=>detail&&r.id===detail.id?detail:{...r,proposals:[],market:null});
+ if(detail&&!recent.some(r=>r.id===detail.id))recent.push(detail);
+ const cronConfigured=(process.env.REM_AUTOPILOT_SECRET||"").length>=32;
+ // Old setup remains usable; the optional SQL health RPC verifies that the 5-minute job exists.
+ const {data:health,error:he}=cronConfigured?await db.rpc("rvg_price_autopilot_scheduler_ready"):{data:false,error:null};
+ return {policy,runs:recent,cronConfigured,scheduleReady:!he&&health===true};
 }
 // Global market lookup shared by REM and Refined: one attempt per VN day, at most 1 of 5 shared AI quota calls.
 async function dailyMarket(db:DB,today:string):Promise<Market>{
@@ -40,37 +46,59 @@ async function dailyMarket(db:DB,today:string):Promise<Market>{
  const {error:save}=await db.from(markets).update({result}).eq("day",today);dbCheck(save);
  return result;
 }
-async function run(db:DB,branches:{branch:Branch;policy:Policy}[],mode:"manual"|"cron"){
+// Hash only config; the committed PMS revision and VN date detect booking changes and day rollover.
+function configHash(p:Policy){
+ return createHash("sha256").update(JSON.stringify([p.enabled,p.market,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
+}
+type Candidate={branch:Branch;policy:Policy};
+async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){
+ if(!branches.length)return 0;
  const now=new Date(),today=vnToday();
- // Cron remains half-hourly. Admin manual runs have independent 5-minute slots.
- // Daily AI lookup remains shared and atomic, so a retry cannot spend extra AI quota.
- const ms=mode==="manual"?300000:1800000;
- const slot=new Date(Math.floor(now.getTime()/ms)*ms+(mode==="manual"?1000:0)).toISOString();
- const claimed:{id:string;branch:Branch;policy:Policy}[]=[];
- for(const b of branches){
-  const {data,error}=await db.from(runs).insert({branch:b.branch,slot,trigger:mode,status:"running",message:"Đang tính đề xuất.",policy:b.policy}).select("id").single();
-  if(error?.code==="23505")continue;
-  dbCheck(error);if(!data?.id)throw new Problem("Không tạo được nhật ký.");
-  claimed.push({...b,id:data.id});
+ // Cron and manual use separate 5-minute slots. Market still has a single global daily claim.
+ const slot=new Date(Math.floor(now.getTime()/300000)*300000+(mode==="manual"?1000:0)).toISOString();
+ let due=branches;
+ if(mode==="cron"){
+  const {data:log,error:le}=await db.from("rvg_team_log").select("rev").order("rev",{ascending:false}).limit(1).maybeSingle();
+  if(le)throw new Problem("Không đọc được phiên bản lịch PMS.");
+  const rev=String(log?.rev??0);
+  const checks=await Promise.all(branches.map(async b=>{
+   const {data:last,error}=await db.from(runs).select("policy,finished_at,started_at").eq("branch",b.branch).eq("status","done").order("started_at",{ascending:false}).limit(1).maybeSingle();dbCheck(error);
+   const mark=last?.policy?._ap31;
+   // 5-minute polling reacts to any PMS commit; unchanged data gets a periodic refresh every 30 minutes.
+   const age=last?now.getTime()-Date.parse(last.finished_at||last.started_at):Infinity;
+   return !mark||mark.rev!==rev||mark.day!==today||mark.config!==configHash(b.policy)||age>=30*60000;
+  }));
+  due=branches.filter((_,i)=>checks[i]);
  }
- if(!claimed.length)return 0;
+ if(!due.length)return 0;
+ const claimed:{id:string;branch:Branch;policy:Policy}[]=[];
  try{
+  for(const b of due){
+   const {data,error}=await db.from(runs).insert({branch:b.branch,slot,trigger:mode,status:"running",message:"Đang tính lịch giá 30 ngày.",policy:b.policy}).select("id").single();
+   if(error?.code==="23505")continue;
+   dbCheck(error);if(!data?.id)throw new Problem("Không tạo được nhật ký.");
+   claimed.push({...b,id:data.id});
+  }
+  if(!claimed.length)return 0;
   const {data,error}=await db.rpc("rvg_team_read");
-  if(error||!data||!Array.isArray(data.rows))throw new Problem("Không đọc được lịch PMS.");
-  const board=unpack(data.rows);
+  if(error||!data||!Array.isArray(data.rows)||data.rev===undefined||data.rev===null)throw new Problem("Không đọc được lịch PMS.");
+  const board=unpack(data.rows),rev=String(data.rev);
   const market=claimed.some(x=>x.policy.market)?await dailyMarket(db,today):null;
   for(const b of claimed){
    const m=b.policy.market?market:null,proposals=generate(board,b.branch,today,b.policy,m);
    const count=proposals.filter(p=>p.price!==null).length;
-   const {error:write}=await db.from(runs).update({status:"done",finished_at:new Date().toISOString(),message:count+" / "+proposals.length+" ô có đề xuất; chưa gửi OTA.",proposals,market:m}).eq("id",b.id);
+   const {error:write}=await db.from(runs).update({status:"done",finished_at:new Date().toISOString(),message:count+" / "+proposals.length+" ô có giá · 30 ngày · chưa gửi OTA.",proposals,market:m,policy:{...b.policy,_ap31:{rev,day:today,config:configHash(b.policy)}}}).eq("id",b.id);
    dbCheck(write);
   }
  }catch(e){
   const message=e instanceof Problem?e.message:"Không hoàn thành lần phân tích; chưa gửi OTA.";
-  await db.from(runs).update({status:"error",message,finished_at:new Date().toISOString()}).in("id",claimed.map(c=>c.id)).eq("status","running");
+  if(claimed.length)await db.from(runs).update({status:"error",message,finished_at:new Date().toISOString()}).in("id",claimed.map(c=>c.id)).eq("status","running");
   throw new Problem(message);
  }
- // Limit retention; never touch booking or finance tables.
+ // Keep 30 days of audit messages but compact full price grids after 48h for branches
+ // with a new successful snapshot; avoid excessive DB storage after switching to 5-minute checks.
+ for(const b of claimed)await db.from(runs).update({proposals:[],market:null}).eq("branch",b.branch).eq("status","done").lt("started_at",new Date(now.getTime()-2*86400000).toISOString()).neq("proposals","[]");
+ // Never touch bookings or finance.
  await db.from(runs).delete().lt("started_at",new Date(now.getTime()-30*86400000).toISOString());
  await db.from(markets).delete().lt("day",new Date(now.getTime()-30*86400000).toISOString().slice(0,10));
  return claimed.length;

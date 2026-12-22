@@ -2,13 +2,14 @@ import type {Board} from "../model";
 import {orderBranch,roomBranch,type Branch} from "../branches";
 import {active,nights} from "../../schedule";
 import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,weekend,readKey,target,type Drafts,type PriceRoom,type Demand} from "./priceModel";
+export const HORIZON=30;
 export type References=Partial<Record<PriceRoom,number>>;
 export type Policy={enabled:boolean;market:boolean;down:number;up:number;floors:References;references:References};
 export const defaults:Policy={enabled:false,market:false,down:15,up:15,floors:{},references:{}};
 export type Quote={room:PriceRoom;date:string;price:number;url:string;listing:string};
 export type Market={status:string;quotes:Quote[]};
 export type Proposal={id:string;room:PriceRoom;date:string;demand:Demand;base:number|null;price:number|null;pct:number|null;basis:string;sample:number;reason:string;quote?:Quote};
-export type Run={id:string;branch:Branch;slot:string;started_at:string;finished_at:string|null;status:string;message:string;proposals:Proposal[];market:Market|null};
+export type Run={id:string;branch:Branch;slot:string;trigger?:"manual"|"cron";started_at:string;finished_at:string|null;status:string;message:string;proposals:Proposal[];market:Market|null};
 export function validateReferences(v:unknown):References|null{
  if(!v||typeof v!=="object"||Array.isArray(v))return null;
  const out:References={};
@@ -86,7 +87,7 @@ export function bookingReference(b:Board,branch:Branch,r:PriceRoom,today:string)
 export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Market|null):Proposal[]{
  return PRICE_ROOMS.flatMap(room=>{
   const h=historical(b,branch,room,today), bookedRef=bookingReference(b,branch,room,today), ref=p.references?.[room]??null;
-  return Array.from({length:7},(_,i)=>{
+  return Array.from({length:HORIZON},(_,i)=>{
    const date=dateAdd(today,i),demand=occupancy(b,branch,room,date);
    const quotes=market?.quotes.filter(q=>q.room===room&&q.date===date).sort((a,b)=>a.price-b.price)||[];
    const quote=quotes[Math.floor(quotes.length/2)];
@@ -100,9 +101,9 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
    else if(booked>=demand.capacity)reason="Đã xếp/chờ đủ sức chứa nội bộ; không tạo giá bán mới.";
    else if(!base)reason="Chưa có giá tham chiếu. Cần đơn xác nhận có Gross, giá đã soạn hoặc nguồn thị trường.";
    else {
-    if(ratio!==null&&ratio<.3)pct=i<=1?-15:i<=3?-10:-5;
-    else if(ratio!==null&&ratio<.6)pct=i<=2?-10:-5;
-    else if(ratio!==null&&ratio>=.85)pct=15;
+    if(ratio!==null&&ratio<.3)pct=i<=1?-15:i<=3?-10:i<=7?-5:0;
+    else if(ratio!==null&&ratio<.6)pct=i<=2?-10:i<=7?-5:0;
+    else if(ratio!==null&&ratio>=.85)pct=i<=14?15:10;
     else if(ratio!==null&&ratio>=.7)pct=5;
     if(weekend(date)&&i>1)pct+=5;
     if(quote&&h.median!==null&&quote.price<base*.9)pct-=5;
@@ -110,7 +111,7 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     pct=Math.max(-p.down,Math.min(p.up,pct));
     price=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);
     if(price!==null&&!fromEntry(branch,branch==="refined"?"expedia":"planned",price))price=null;
-    reason=price===null?"Giá sàn hoặc quy đổi vượt giới hạn; bỏ qua.":pct<0?"Còn căn, ưu tiên tăng khả năng đặt.":pct>0?"Nhu cầu/giá tham chiếu cao hơn, giữ biên doanh thu.":"Giữ mức tham chiếu.";
+    reason=price===null?"Giá sàn hoặc quy đổi vượt giới hạn; bỏ qua.":pct<0?"Còn căn, ưu tiên tăng khả năng đặt.":pct>0?"Nhu cầu/giá tham chiếu cao hơn, giữ biên doanh thu.":i>7?"Còn xa ngày đến, giữ mức tham chiếu.":"Giữ mức tham chiếu.";
    }
    // Host price may be suggested for review only; no automatic transfer.
    if(!demand.capacity&&base){
