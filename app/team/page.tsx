@@ -1,5 +1,7 @@
 "use client";
 import Inbox from "./noburi/Inbox";
+import PremiumNav from "./PremiumNav";
+import PremiumOverview from "./PremiumOverview";
 import ScheduleSync from "./noburi/ScheduleSync";
 import {scan as scanRefined,autoKey,autoStatus} from "./noburi/fullBridge";
 import Rates from "./rates/Rates";
@@ -31,6 +33,7 @@ import type { Order } from "../schedule";
 import { registration, detail, account } from "./stay/record";
 import { Dock } from "./mobile/Dock";
 import "./mobile/phone.css";
+import "./premium36.css";
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
 async function request(p: Record<string, unknown>) {
   const token = (await db().auth.getSession()).data.session?.access_token;
@@ -591,9 +594,10 @@ export default function Team() {
       className={
         "tm pmsShell " +
         (rev && tab === "Lịch" ? "calendar" : "moneyPage") +
-        (compact ? " collapsed" : "")
+        (compact ? " collapsed" : "") + (rev ? " premium36" : "")
       }
     >
+      {rev > 0 && <PremiumNav tabs={tabs} active={tab} choose={chooseTab} name={me.display_name} role={roles[me.role]} logout={logout} needCount={needCount} pending={[...b.receipts,...b.payments].filter(waiting).length}/>}
       <header ref={menu} aria-label="Chức năng RiverGate">
         {rev > 0 && (
           <button
@@ -629,6 +633,7 @@ export default function Team() {
               t && (
                 <button
                   key={t}
+                  data-p36nav
                   aria-current={tab === t ? "page" : undefined}
                   className={tab === t ? "go" : ""}
                   onClick={() => chooseTab(t)}
@@ -757,6 +762,7 @@ export default function Team() {
                 }}
               />
             )}
+            {tab === "Tổng quan" && snapshot && <PremiumOverview state={state} d={snapshot} branch={branchView} openReport={()=>chooseTab("Báo cáo")}/>}
             {tab === "Tổng quan" && snapshot && (
               <Operations
                 key={snapshot.day}
