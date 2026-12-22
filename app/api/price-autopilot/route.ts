@@ -2,7 +2,7 @@ import {createClient} from "@supabase/supabase-js";
 import {timingSafeEqual,createHash} from "node:crypto";
 import {isBranch,type Branch} from "../../team/branches";
 import {unpack} from "../../team/alerts/unpack";
-import {defaults,generate,validatePolicy,validateReferences,type Market,type Policy} from "../../team/rates/autopilotModel";
+import {PRICING_ENGINE,defaults,generate,validatePolicy,validateReferences,type Market,type Policy} from "../../team/rates/autopilotModel";
 import {vnToday,PRICE_ROOMS} from "../../team/rates/priceModel";
 import {findMarket} from "./market";
 export const maxDuration=60;
@@ -48,7 +48,7 @@ async function dailyMarket(db:DB,today:string):Promise<Market>{
 }
 // Hash only config; the committed PMS revision and VN date detect booking changes and day rollover.
 function configHash(p:Policy){
- return createHash("sha256").update(JSON.stringify([p.enabled,p.market,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
+ return createHash("sha256").update(JSON.stringify([PRICING_ENGINE,p.enabled,p.market,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
 }
 type Candidate={branch:Branch;policy:Policy};
 async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){

@@ -3,6 +3,15 @@ import {orderBranch,roomBranch,type Branch} from "../branches";
 import {active,nights} from "../../schedule";
 import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,weekend,readKey,target,type Drafts,type PriceRoom,type Demand} from "./priceModel";
 export const HORIZON=30;
+export const PRICING_ENGINE="V31B";
+export const largeRoom=(r:PriceRoom)=>r==="2PN"||r==="3PN";
+// Rate-only large-room planning is distinct from sellable inventory.
+export function priceDraftEligible(room:PriceRoom,demand:Demand):boolean{
+ return demand.capacity>0?demand.assigned+demand.pending<demand.capacity:demand.capacity===0&&largeRoom(room);
+}
+export function unknownStockLabel(branch:Branch,room:PriceRoom){
+ return branch==="refined"&&largeRoom(room)?"Host / chưa rõ tồn":"Chưa có tồn nội bộ";
+}
 export type References=Partial<Record<PriceRoom,number>>;
 export type Policy={enabled:boolean;market:boolean;down:number;up:number;floors:References;references:References};
 export const defaults:Policy={enabled:false,market:false,down:15,up:15,floors:{},references:{}};
@@ -97,7 +106,7 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
    let pct=0,reason="",price:number|null=null;
    const booked=demand.assigned+demand.pending;
    const ratio=demand.capacity?booked/demand.capacity:null;
-   if(!demand.capacity)reason="Chưa có tồn nội bộ; xác nhận nguồn Host và chi phí trước khi bán.";
+   if(!demand.capacity)reason=largeRoom(room)?unknownStockLabel(branch,room)+"; "+(base?"chỉ lập giá, cần xác minh tồn và chi phí trước khi bán.":"thiếu giá tham chiếu."):"Chưa có căn nội bộ; không lập giá bán.";
    else if(booked>=demand.capacity)reason="Đã xếp/chờ đủ sức chứa nội bộ; không tạo giá bán mới.";
    else if(!base)reason="Chưa có giá tham chiếu. Cần đơn xác nhận có Gross, giá đã soạn hoặc nguồn thị trường.";
    else {
@@ -113,10 +122,13 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     if(price!==null&&!fromEntry(branch,branch==="refined"?"expedia":"planned",price))price=null;
     reason=price===null?"Giá sàn hoặc quy đổi vượt giới hạn; bỏ qua.":pct<0?"Còn căn, ưu tiên tăng khả năng đặt.":pct>0?"Nhu cầu/giá tham chiếu cao hơn, giữ biên doanh thu.":i>7?"Còn xa ngày đến, giữ mức tham chiếu.":"Giữ mức tham chiếu.";
    }
-   // Host price may be suggested for review only; no automatic transfer.
-   if(!demand.capacity&&base){
-    const candidate=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},0,p.down,p.up);
+   // Unknown availability: provide a price-only 2PN/3PN plan, not a sellable quantity.
+   // No reductions based on unknown occupancy; retain the stable source anchor.
+   if(!demand.capacity&&largeRoom(room)&&base){
+    pct=Math.min(p.up,(weekend(date)?5:0)+(demand.outside+demand.pending>=2?5:0));
+    const candidate=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);
     if(candidate!==null&&fromEntry(branch,branch==="refined"?"expedia":"planned",candidate))price=candidate;
+    else reason+=" Giá sàn hoặc quy đổi vượt giới hạn.";
    }
    if(price!==null&&sample>0&&sample<3)reason+=" Mẫu ít, chỉ tham khảo.";
    return {id:priceKey(branch,room,date),room,date,demand,base,price,pct:price===null?null:pct,basis,sample,reason,...(quote?{quote}:{})};
