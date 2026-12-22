@@ -1,0 +1,61 @@
+"use client";
+import {useEffect,useState} from "react";
+import {db} from "../../../Access";
+import {MULTI_EXTENSION} from "./extension";
+import {aiBatches} from "./aiBatch";
+import {dateRange,type Snapshot,type PropertyKey,type AiReply} from "./model";
+type AutoBranch={at:number;message:string;slot:string;aiAt:number;coverage:number;count:number;sent:number;proposals:{room:string;date:string;price:number}[]};
+type AutoStatus={on:boolean;write:boolean;branches:Record<string,AutoBranch>};
+type Reply={note?:string;auto?:AutoStatus;autoClaim?:{token:string;snapshot:Snapshot}};
+function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
+ return new Promise((resolve,reject)=>{
+  if(location.origin!=="https://rivergate-pms.vercel.app")return reject(Error("Mở REM chính thức."));
+  const runtime=(globalThis as unknown as {chrome?:{runtime?:{sendMessage:(id:string,m:unknown,cb:(r:Reply)=>void)=>void;lastError?:unknown}}}).chrome?.runtime;
+  if(!runtime?.sendMessage)return reject(Error("Chưa có tiện ích."));
+  const timer=setTimeout(()=>reject(Error("Tiện ích chưa phản hồi.")),35000);
+  try{runtime.sendMessage(MULTI_EXTENSION,{v:41,actor,cmd,...extra},r=>{clearTimeout(timer);if(runtime.lastError||!r||r.note)reject(Error(r?.note||"Chưa kết nối V4.5."));else resolve(r)})}catch(e){clearTimeout(timer);reject(e)}
+ });
+}
+export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
+ const [status,S]=useState<AutoStatus|null>(null);
+ useEffect(()=>{
+  let active=true,running=false;
+  async function cycle(){
+   if(!active||running)return;running=true;
+   try{
+    const r=await ask(actor,"auto_status");if(!active)return;S(r.auto??null);if(!r.auto?.on)return;
+    const session=(await db().auth.getSession()).data.session;
+    if(!session?.access_token||session.user.id!==actor||!active)return;
+    for(const branch of ["benthanh","hikari"] as PropertyKey[]){
+     if(!active)break;
+     let claim:Reply["autoClaim"];
+     try{claim=(await ask(actor,"auto_claim",{branch})).autoClaim}catch{continue}
+     if(!claim)continue;
+     const s=claim.snapshot,dates=dateRange(s.from,s.to)||[],suggestions:AiReply["suggestions"]=[];
+     try{
+      if(!dates.length||(branch==="hikari"&&s.cells.length>90))throw Error("Phạm vi không hợp lệ.");
+      for(const batch of aiBatches(branch,dates,s.cells)){
+       if(!active)throw Error("Đã đóng phiên.");
+       const response=await fetch("/api/multi-rate-ai",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({branch,...batch,web:true,hostQuotes:[]}),signal:AbortSignal.timeout(65000)});
+       const data=await response.json();if(!response.ok||!Array.isArray(data.suggestions))throw Error("AI chưa hoàn thành.");
+       suggestions.push(...data.suggestions);
+      }
+      if(!active)break;
+      const done=await ask(actor,"auto_finish",{branch,token:claim.token,suggestions:suggestions.slice(0,branch==="hikari"?90:180)});
+      if(active&&done.auto)S(done.auto);
+     }catch{
+      if(active)try{await ask(actor,"auto_finish",{branch,token:claim.token,suggestions:[]})}catch{}
+     }
+    }
+   }catch{if(active)S(null)}finally{running=false}
+  }
+  void cycle();const id=setInterval(()=>void cycle(),60000);
+  return ()=>{active=false;clearInterval(id)};
+ },[actor]);
+ if(!show)return null;
+ return <section style={{margin:"12px",padding:"14px",background:"#eff7f4",border:"1px solid #c4dad4",borderRadius:"10px",color:"#174942"}}>
+ <b>Revenue Autopilot · V4.5</b><p>{status?.on?(status.write?"Đang theo dõi · Bến Thành tự gửi có giới hạn":"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V4.5 để bật."}</p>
+ <small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), không tự gửi. Không tự mở bán hay thay đổi tồn.</small>
+ {status?.on&&Object.entries(status.branches).map(([k,b])=><details key={k} style={{marginTop:"8px"}}><summary>{k==="hikari"?"Hikari":"Bến Thành"} · {b.message} · PMS {b.coverage}/{b.count}</summary><p>Kiểm tra: {b.at?new Date(b.at).toLocaleString("vi-VN"):"—"} · AI: {b.aiAt?new Date(b.aiAt).toLocaleString("vi-VN"):"—"}</p>{b.proposals?.length>0&&<div style={{maxHeight:"200px",overflow:"auto"}}>{b.proposals.map(p=><div key={p.room+"|"+p.date}>{p.date} · {p.room} · {p.price.toLocaleString("vi-VN")} đ</div>)}</div>}</details>)}
+ </section>
+}

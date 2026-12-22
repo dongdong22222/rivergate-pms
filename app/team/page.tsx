@@ -5,6 +5,7 @@ import PremiumOverview from "./PremiumOverview";
 import ScheduleSync from "./noburi/ScheduleSync";
 import {scan as scanRefined,autoKey,autoStatus} from "./noburi/fullBridge";
 import RatesHub from "./rates/multi/RatesHub";
+import AutoRevenue from "./rates/multi/AutoRevenue";
 import {BRANCH_NAMES,scopedBoard,refinedSetup,crossOrder,nextOrderNo,type BranchView} from "./branches";
 import "./rates/branches.css";
 import {bridge} from "./noburi/chrome";
@@ -734,6 +735,7 @@ export default function Team() {
               {admin&&setup&&!setup.ready&&<button className="branchSetup" disabled={busy||stale||!!setup.issues.length} onClick={()=>confirm("Bổ sung "+setup.missing.length+" mã căn Refined còn thiếu? Giữ mọi booking, mã căn và dữ liệu cũ.")&&void send({op:"branchSetup",confirm:true})}>Xác nhận danh mục Refined ({7-setup.missing.length}/7)</button>}
             </div>}
             {["Lịch","Tổng quan","Nhận đơn OTA"].includes(tab)&&admin&&setup?.issues.length? <div className="branchWarning">{setup.issues.join(" · ")}. Chưa nhập tự động cho tới khi đối chiếu.</div>:null}
+            {admin&&<AutoRevenue actor={state.me.user_id} show={tab==="Giá OTA"}/>}
             {tab==="Giá OTA"&&admin&&<RatesHub actor={state.me.user_id} board={state.board} today={state.today} initialBranch={branchView==="refined"?"refined":"rem"}/>}
 
             {tab === "Nhận đơn OTA" && admin && <ScheduleSync actor={state.me.user_id} board={state.board} today={state.today} disabled={busy||stale} send={send}/>}
