@@ -11,7 +11,11 @@ const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("h
 const json=(x:unknown,status=200)=>Response.json(x,{status,headers:{"Cache-Control":"no-store"}});
 const connect=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 type DB=ReturnType<typeof connect>;
-function check(e:unknown){if(e)throw Error("storage")}
+class NotifyProblem extends Error{}
+function check(e:unknown){if(e){
+ const code=typeof e==="object"&&e&&"code" in e?String((e as {code:unknown}).code):"";
+ throw new NotifyProblem("SUPABASE"+(/^[A-Z0-9]{3,10}$/.test(code)?"_"+code:"_ERROR"));
+}}
 const time=()=>new Date().toISOString();
 const stamp=()=>new Date().toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=10000?v:0;
@@ -20,22 +24,25 @@ async function enqueue(db:DB,source:Source,kind:string,key:string,message:string
  if(error?.code!=="23505")check(error);
 }
 async function flush(db:DB){
- const token=process.env.REM_TELEGRAM_BOT_TOKEN||"",chat=process.env.REM_TELEGRAM_CHAT_ID||"";
- if(!/^\d+:[A-Za-z0-9_-]+$/.test(token)||! /^-?\d+$/.test(chat))throw Error("telegram config");
+ const token=(process.env.REM_TELEGRAM_BOT_TOKEN||"").trim(),chat=(process.env.REM_TELEGRAM_CHAT_ID||"").trim();
+ if(!token)throw new NotifyProblem("MISSING_REM_TELEGRAM_BOT_TOKEN");
+ if(!chat)throw new NotifyProblem("MISSING_REM_TELEGRAM_CHAT_ID");
+ if(!/^\d+:[A-Za-z0-9_-]+$/.test(token))throw new NotifyProblem("INVALID_REM_TELEGRAM_BOT_TOKEN_FORMAT");
+ if(!/^-?\d+$/.test(chat))throw new NotifyProblem("INVALID_REM_TELEGRAM_CHAT_ID_FORMAT");
  const {data,error}=await db.from(eventTable).select("id,message").eq("delivery","pending").order("created_at").limit(12);check(error);
- let sent=0,failed=0;
+ let sent=0,failed=0;const telegramCodes:number[]=[];
  for(const row of data||[]){
   const {data:claim,error:e}=await db.from(eventTable).update({delivery:"sending"}).eq("id",row.id).eq("delivery","pending").select("id");check(e);
   if(!claim?.length)continue;
   let status="uncertain";
   try{
    const r=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:row.message}),signal:AbortSignal.timeout(2500)});
-   const reply=await r.json();status=r.ok&&reply.ok===true?"sent":"failed";
+   const reply=await r.json();status=r.ok&&reply.ok===true?"sent":"failed";if(status==="failed"&&!telegramCodes.includes(r.status))telegramCodes.push(r.status);
   }catch{/* Never retry automatically if response may have been accepted. */}
   const {error:save}=await db.from(eventTable).update({delivery:status}).eq("id",row.id);check(save);
   if(status==="sent")sent++;else failed++;
  }
- return {sent,failed};
+ return {sent,failed,telegramCodes};
 }
 async function heartbeat(db:DB,source:Source,expected:boolean,health:boolean){
  const {data:old,error}=await db.from(stateTable).select("*").eq("source",source).maybeSingle();check(error);
@@ -91,6 +98,7 @@ async function report(db:DB){
  await enqueue(db,"system","report",day+"-"+p.hour,"Báo cáo "+p.hour+"h (12 giờ gần nhất)\n"+lines.join("\n")+"\nLượt ghi giá đã đọc lại khớp: "+n("price")+"; lượt cảnh báo: "+n("error")+"; đợt thay đổi lịch: "+(n("booking")+n("occupancy"))+". Lỗi gửi Telegram: "+(ev?.filter(x=>["failed","uncertain","sending"].includes(x.delivery)).length||0)+".");
 }
 export async function POST(req:Request){
+ let stage="request";
  try{
   if(!process.env.NEXT_PUBLIC_SUPABASE_URL||!process.env.SUPABASE_SECRET_KEY)return json({error:"Thiếu cấu hình."},503);
   const raw=await req.text();if(raw.length>50000)return json({error:"Quá lớn."},413);
@@ -100,10 +108,13 @@ export async function POST(req:Request){
   if(p.op==="cron"){
    const a=process.env.REM_AUTOPILOT_SECRET||"",b=req.headers.get("x-rem-autopilot")||"";
    if(a.length<32||Buffer.byteLength(a)!==Buffer.byteLength(b)||!timingSafeEqual(Buffer.from(a),Buffer.from(b)))return json({error:"Không có quyền."},401);
-   await monitor(db);try{await bookings(db)}catch{await enqueue(db,"system","error",time().slice(0,13),"Không đọc được lịch PMS để theo dõi đơn.")}
-   await report(db);
-   await db.from(eventTable).delete().lt("created_at",new Date(Date.now()-30*86400000).toISOString());
-   return json(await flush(db));
+   const warnings:string[]=[];
+   try{await monitor(db)}catch{warnings.push("monitor")}
+   try{await bookings(db)}catch{warnings.push("bookings");try{await enqueue(db,"system","error",time().slice(0,13),"Không đọc được lịch PMS để theo dõi đơn.")}catch{warnings.push("booking_alert")}}
+   try{await report(db)}catch{warnings.push("report")}
+   try{const {error:e}=await db.from(eventTable).delete().lt("created_at",new Date(Date.now()-30*86400000).toISOString());check(e)}catch{warnings.push("cleanup")}
+   stage="telegram_flush";
+   return json({...await flush(db),warnings});
   }
   const auth=req.headers.get("authorization");
   if(!auth?.startsWith("Bearer "))return json({error:"Đăng nhập."},401);
@@ -113,7 +124,7 @@ export async function POST(req:Request){
   if(p.op==="test"){
    const key=Math.floor(Date.now()/60000).toString();
    await enqueue(db,"system","test",key,"Kiểm tra Telegram V4.6 thành công tới bước gửi.");
-   return json(await flush(db));
+   stage="telegram_flush";return json(await flush(db));
   }
   if(p.op!=="heartbeat"||!sourceOK(p.source)||!["refined","benthanh","hikari"].includes(p.source)||typeof p.expected!=="boolean"||typeof p.health!=="boolean")return json({error:"Dữ liệu."},400);
   await heartbeat(db,p.source,p.expected,p.health);
@@ -132,5 +143,6 @@ export async function POST(req:Request){
    await enqueue(db,p.source,e.kind,e.id,msg);
   }
   return json({ok:true});
- }catch{return json({error:"Chưa hoàn thành thông báo. Kiểm tra SQL, cấu hình Telegram và nhật ký."},503)}
+ }catch(e){const code=e instanceof NotifyProblem?e.message:"UNEXPECTED";
+  return json({error:"Chưa hoàn thành thông báo.",stage,code,version:"4.6A"},503)}
 }
