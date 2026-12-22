@@ -48,7 +48,7 @@ async function dailyMarket(db:DB,today:string):Promise<Market>{
 }
 // Hash only config; the committed PMS revision and VN date detect booking changes and day rollover.
 function configHash(p:Policy){
- return createHash("sha256").update(JSON.stringify([PRICING_ENGINE,p.enabled,p.market,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
+ return createHash("sha256").update(JSON.stringify([PRICING_ENGINE,p.enabled,p.market,p.autoSend,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
 }
 type Candidate={branch:Branch;policy:Policy};
 async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){
@@ -87,7 +87,7 @@ async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){
   for(const b of claimed){
    const m=b.policy.market?market:null,proposals=generate(board,b.branch,today,b.policy,m);
    const count=proposals.filter(p=>p.price!==null).length;
-   const {error:write}=await db.from(runs).update({status:"done",finished_at:new Date().toISOString(),message:count+" / "+proposals.length+" ô có giá · 30 ngày · chưa gửi OTA.",proposals,market:m,policy:{...b.policy,_ap31:{rev,day:today,config:configHash(b.policy)}}}).eq("id",b.id);
+   const {error:write}=await db.from(runs).update({status:"done",finished_at:new Date().toISOString(),message:count+" / "+proposals.length+" ô có giá · 30 ngày · chưa gửi OTA.",proposals,market:m,policy:{...b.policy,_ap31:{engine:PRICING_ENGINE,rev,day:today,config:configHash(b.policy)}}}).eq("id",b.id);
    dbCheck(write);
   }
  }catch(e){

@@ -2,8 +2,9 @@ import type {Board} from "../model";
 import {orderBranch,roomBranch,type Branch} from "../branches";
 import {active,nights} from "../../schedule";
 import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,weekend,readKey,target,type Drafts,type PriceRoom,type Demand} from "./priceModel";
+import {seasonFor,seasonalPoints,type Season} from "./season";
 export const HORIZON=30;
-export const PRICING_ENGINE="V31B";
+export const PRICING_ENGINE="V33A";
 export const largeRoom=(r:PriceRoom)=>r==="2PN"||r==="3PN";
 // Rate-only large-room planning is distinct from sellable inventory.
 export function priceDraftEligible(room:PriceRoom,demand:Demand):boolean{
@@ -13,12 +14,13 @@ export function unknownStockLabel(branch:Branch,room:PriceRoom){
  return branch==="refined"&&largeRoom(room)?"Host / chưa rõ tồn":"Chưa có tồn nội bộ";
 }
 export type References=Partial<Record<PriceRoom,number>>;
-export type Policy={enabled:boolean;market:boolean;down:number;up:number;floors:References;references:References};
-export const defaults:Policy={enabled:false,market:false,down:15,up:15,floors:{},references:{}};
+export type Policy={enabled:boolean;market:boolean;autoSend?:boolean;down:number;up:number;floors:References;references:References};
+export const defaults:Policy={enabled:false,market:false,autoSend:false,down:15,up:15,floors:{},references:{}};
 export type Quote={room:PriceRoom;date:string;price:number;url:string;listing:string};
-export type Market={status:string;quotes:Quote[]};
-export type Proposal={id:string;room:PriceRoom;date:string;demand:Demand;base:number|null;price:number|null;pct:number|null;basis:string;sample:number;reason:string;quote?:Quote};
-export type Run={id:string;branch:Branch;slot:string;trigger?:"manual"|"cron";started_at:string;finished_at:string|null;status:string;message:string;proposals:Proposal[];market:Market|null};
+export type MarketEvent={name:string;from:string;to:string;url:string};
+export type Market={status:string;quotes:Quote[];events?:MarketEvent[]};
+export type Proposal={id:string;room:PriceRoom;date:string;demand:Demand;base:number|null;price:number|null;pct:number|null;basis:string;sample:number;reason:string;season?:Season;quote?:Quote;event?:MarketEvent};
+export type Run={id:string;branch:Branch;slot:string;trigger?:"manual"|"cron";started_at:string;finished_at:string|null;status:string;message:string;proposals:Proposal[];market:Market|null;policy?:Policy & {_ap31?:{engine?:string}}};
 export function validateReferences(v:unknown):References|null{
  if(!v||typeof v!=="object"||Array.isArray(v))return null;
  const out:References={};
@@ -45,12 +47,12 @@ export function draftReferences(draft:Drafts,branch:Branch,today:string):Referen
 export function validatePolicy(v:unknown):Policy|null{
  if(!v||typeof v!=="object")return null;
  const x=v as Policy;
- if(typeof x.enabled!=="boolean"||typeof x.market!=="boolean"||!Number.isInteger(x.down)||x.down<0||x.down>30||!Number.isInteger(x.up)||x.up<0||x.up>30||!x.floors||typeof x.floors!=="object"||Array.isArray(x.floors))return null;
+ if(typeof x.enabled!=="boolean"||typeof x.market!=="boolean"||(x.autoSend!==undefined&&typeof x.autoSend!=="boolean")||!Number.isInteger(x.down)||x.down<0||x.down>30||!Number.isInteger(x.up)||x.up<0||x.up>30||!x.floors||typeof x.floors!=="object"||Array.isArray(x.floors))return null;
  const floors:Policy["floors"]={};
  for(const [r,n] of Object.entries(x.floors)){if(!PRICE_ROOMS.includes(r as PriceRoom)||!amountOK(n))return null;floors[r as PriceRoom]=n}
  const references=x.references===undefined?{}:validateReferences(x.references);
  if(!references)return null;
- return {enabled:x.enabled,market:x.market,down:x.down,up:x.up,floors,references};
+ return {enabled:x.enabled,market:x.market,autoSend:x.autoSend===true,down:x.down,up:x.up,floors,references};
 }
 export function occupancy(b:Board,branch:Branch,r:PriceRoom,d:string):Demand{
  const ids=new Set(b.rooms.filter(u=>u.active&&!u.maintenance&&u.kind==="internal"&&u.type===r&&roomBranch(u)===branch).map(u=>u.id));
@@ -97,12 +99,13 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
  return PRICE_ROOMS.flatMap(room=>{
   const h=historical(b,branch,room,today), bookedRef=bookingReference(b,branch,room,today), ref=p.references?.[room]??null;
   return Array.from({length:HORIZON},(_,i)=>{
-   const date=dateAdd(today,i),demand=occupancy(b,branch,room,date);
+   const date=dateAdd(today,i),demand=occupancy(b,branch,room,date),season=seasonFor(date);
    const quotes=market?.quotes.filter(q=>q.room===room&&q.date===date).sort((a,b)=>a.price-b.price)||[];
    const quote=quotes[Math.floor(quotes.length/2)];
-   const base=h.median??quote?.price??ref??bookedRef.median;
-   const basis=h.median!==null?"Gross lịch sử ("+h.count+" đơn)":quote?"AI tìm giá công khai":ref!==null?"Giá tham chiếu đã lưu":bookedRef.median!==null?"Gross đơn PMS ("+bookedRef.count+" đơn)":"Thiếu dữ liệu";
-   const sample=h.median!==null?h.count:quote||ref!==null?0:bookedRef.count;
+   const event=market?.events?.find(e=>date>=e.from&&date<=e.to);
+   const base=h.median??ref??bookedRef.median??quote?.price??null;
+   const basis=h.median!==null?"Gross lịch sử ("+h.count+" đơn)":ref!==null?"Giá tham chiếu đã lưu":bookedRef.median!==null?"Gross đơn PMS ("+bookedRef.count+" đơn)":quote?"AI tìm giá công khai":"Thiếu dữ liệu";
+   const sample=h.median!==null?h.count:ref!==null?0:bookedRef.count;
    let pct=0,reason="",price:number|null=null;
    const booked=demand.assigned+demand.pending;
    const ratio=demand.capacity?booked/demand.capacity:null;
@@ -115,8 +118,10 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     else if(ratio!==null&&ratio>=.85)pct=i<=14?15:10;
     else if(ratio!==null&&ratio>=.7)pct=5;
     if(weekend(date)&&i>1)pct+=5;
-    if(quote&&h.median!==null&&quote.price<base*.9)pct-=5;
-    if(quote&&h.median!==null&&quote.price>base*1.1)pct+=5;
+    pct+=seasonalPoints(season,i,ratio);
+    if(event&&!season&&ratio!==null&&ratio>=.6)pct+=5;
+    if(quote&&quotes.length>=2&&quote.price<base*.9)pct-=5;
+    if(quote&&quote.price>base*1.1)pct+=5;
     pct=Math.max(-p.down,Math.min(p.up,pct));
     price=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);
     if(price!==null&&!fromEntry(branch,branch==="refined"?"expedia":"planned",price))price=null;
@@ -125,13 +130,15 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
    // Unknown availability: provide a price-only 2PN/3PN plan, not a sellable quantity.
    // No reductions based on unknown occupancy; retain the stable source anchor.
    if(!demand.capacity&&largeRoom(room)&&base){
-    pct=Math.min(p.up,(weekend(date)?5:0)+(demand.outside+demand.pending>=2?5:0));
+    pct=Math.min(p.up,(weekend(date)?5:0)+(demand.outside+demand.pending>=2?5:0)+seasonalPoints(season,i,null));
     const candidate=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);
     if(candidate!==null&&fromEntry(branch,branch==="refined"?"expedia":"planned",candidate))price=candidate;
     else reason+=" Giá sàn hoặc quy đổi vượt giới hạn.";
    }
+   if(event&&price!==null)reason+=" Sự kiện có nguồn AI: "+event.name+".";
+   if(season&&price!==null)reason+=" "+season.name+": tính thêm tín hiệu mùa vụ theo công suất.";
    if(price!==null&&sample>0&&sample<3)reason+=" Mẫu ít, chỉ tham khảo.";
-   return {id:priceKey(branch,room,date),room,date,demand,base,price,pct:price===null?null:pct,basis,sample,reason,...(quote?{quote}:{})};
+   return {id:priceKey(branch,room,date),room,date,demand,base,price,pct:price===null?null:pct,basis,sample,reason,...(quote?{quote}:{}),...(season?{season}:{}),...(event?{event}:{})};
   });
  });
 }
