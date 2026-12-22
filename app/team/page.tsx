@@ -1,5 +1,6 @@
 "use client";
 import Inbox from "./noburi/Inbox";
+import ScheduleSync from "./noburi/ScheduleSync";
 import Rates from "./rates/Rates";
 import {BRANCH_NAMES,scopedBoard,refinedSetup,crossOrder,nextOrderNo,type BranchView} from "./branches";
 import "./rates/branches.css";
@@ -702,6 +703,7 @@ export default function Team() {
             {["Lịch","Tổng quan","Nhận đơn OTA"].includes(tab)&&admin&&setup?.issues.length? <div className="branchWarning">{setup.issues.join(" · ")}. Chưa nhập tự động cho tới khi đối chiếu.</div>:null}
             {tab==="Giá OTA"&&admin&&<Rates actor={state.me.user_id} board={state.board} today={state.today} initialBranch={branchView==="refined"?"refined":"rem"}/>}
 
+            {tab === "Nhận đơn OTA" && admin && <ScheduleSync actor={state.me.user_id} board={state.board} today={state.today} disabled={busy||stale} send={send}/>}
             {tab === "Nhận đơn OTA" && admin && <Inbox actor={state.me.user_id} orders={b.orders} today={state.today} disabled={busy||stale} send={send} calendar={()=>{setBranchView("refined");chooseTab("Lịch")}}/>}
             {tab === "Đối soát OTA" &&
               (admin || (me.role === "accountant" && can("approve"))) && (
