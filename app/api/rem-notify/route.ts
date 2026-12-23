@@ -2,6 +2,11 @@ import {createClient} from "@supabase/supabase-js";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {unpack} from "../../team/alerts/unpack";
 import {orderBranch} from "../../team/branches";
+import {activityText,activityWindow,watched,type Watched} from "./activity";
+import {occupancy} from "../../team/rates/autopilotModel";
+import {PRICE_ROOMS} from "../../team/rates/priceModel";
+import {rev52Table,validateFeed52} from "../../team/control/revenue52";
+import {properties} from "../../team/rates/multi/model";
 export const maxDuration=60;
 const stateTable="rem_notify_v46_state",eventTable="rem_notify_v46_event";
 const labels={refined:"Refined Saigon",benthanh:"Bến Thành Hideaway",hikari:"Hikari Bùi Viện",rem:"REM Rivergate",system:"REM PMS"} as const;
@@ -23,26 +28,39 @@ async function enqueue(db:DB,source:Source,kind:string,key:string,message:string
  const {error}=await db.from(eventTable).insert({id:hash([source,kind,key]),source,kind,message:"REM | "+labels[source]+"\n"+message+"\n"+stamp()});
  if(error?.code!=="23505")check(error);
 }
-async function flush(db:DB){
+async function flush(db:DB,onlyId?:string){
  const token=(process.env.REM_TELEGRAM_BOT_TOKEN||"").trim(),chat=(process.env.REM_TELEGRAM_CHAT_ID||"").trim();
  if(!token)throw new NotifyProblem("MISSING_REM_TELEGRAM_BOT_TOKEN");
  if(!chat)throw new NotifyProblem("MISSING_REM_TELEGRAM_CHAT_ID");
  if(!/^\d+:[A-Za-z0-9_-]+$/.test(token))throw new NotifyProblem("INVALID_REM_TELEGRAM_BOT_TOKEN_FORMAT");
  if(!/^-?\d+$/.test(chat))throw new NotifyProblem("INVALID_REM_TELEGRAM_CHAT_ID_FORMAT");
- const {data,error}=await db.from(eventTable).select("id,message").eq("delivery","pending").order("created_at").limit(12);check(error);
+ const group=(process.env.REM_TELEGRAM_GROUP_CHAT_ID||"").trim();
+ const groupValid=/^-\d+$/.test(group);
+ const groupIssue=!group?"missing":!groupValid?"invalid":group===chat?"same_chat":null;
+ const chats=[...new Set([chat,...(groupValid?[group]:[])])];
+ const destinations=chats.map((_,i)=>({destination:i===0?"primary":"group",sent:0,failed:0,uncertain:0}));
+ const groupConfigured=groupValid&&group!==chat;
+ const pending=db.from(eventTable).select("id,message").eq("delivery","pending");
+ const {data,error}=await (onlyId?pending.eq("id",onlyId):pending).order("created_at").limit(12);check(error);
  let sent=0,failed=0;const telegramCodes:number[]=[];
  for(const row of data||[]){
   const {data:claim,error:e}=await db.from(eventTable).update({delivery:"sending"}).eq("id",row.id).eq("delivery","pending").select("id");check(e);
   if(!claim?.length)continue;
-  let status="uncertain";
-  try{
-   const r=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:row.message}),signal:AbortSignal.timeout(2500)});
-   const reply=await r.json();status=r.ok&&reply.ok===true?"sent":"failed";if(status==="failed"&&!telegramCodes.includes(r.status))telegramCodes.push(r.status);
-  }catch{/* Never retry automatically if response may have been accepted. */}
+  const outcomes=await Promise.all(chats.map(async (destination,i)=>{
+   let status:"sent"|"failed"|"uncertain"="uncertain";
+   try{
+    const r=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:destination,text:row.message}),signal:AbortSignal.timeout(2500)});
+    const reply=await r.json();status=r.ok&&reply.ok===true?"sent":"failed";
+    if(status==="failed"&&!telegramCodes.includes(r.status))telegramCodes.push(r.status);
+   }catch{/* Never retry automatically if response may have been accepted. */}
+   destinations[i][status]++;
+   return status;
+  }));
+  const status=outcomes.includes("uncertain")?"uncertain":outcomes.includes("failed")?"failed":"sent";
   const {error:save}=await db.from(eventTable).update({delivery:status}).eq("id",row.id);check(save);
   if(status==="sent")sent++;else failed++;
  }
- return {sent,failed,telegramCodes};
+ return {sent,failed,telegramCodes,destinations,groupConfigured,groupIssue};
 }
 async function heartbeat(db:DB,source:Source,expected:boolean,health:boolean){
  const {data:old,error}=await db.from(stateTable).select("*").eq("source",source).maybeSingle();check(error);
@@ -87,15 +105,38 @@ async function bookings(db:DB){
  const {error:w}=await db.from(stateTable).upsert({source:"bookings",snapshot:{rev:String(data.rev),orders:current},seen_at:time()});check(w);
 }
 async function report(db:DB){
- const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
- const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
- if(!["08","22"].includes(p.hour))return;
- const day=p.year+"-"+p.month+"-"+p.day;
- const {data,error}=await db.from(stateTable).select("source,expected,offline,health,seen_at").in("source",["refined","benthanh","hikari"]);check(error);
- const lines=(["refined","benthanh","hikari"] as const).map(k=>{const s=data?.find(x=>x.source===k);return labels[k]+": "+(!s?"chưa có tín hiệu":!s.expected?"tạm dừng":s.offline?"mất tín hiệu":s.health?(k==="refined"?"trang REM còn tín hiệu":"lịch PMS có tín hiệu"):"chưa khỏe")});
- const {data:ev,error:e}=await db.from(eventTable).select("kind,delivery").gte("created_at",new Date(Date.now()-12*3600000).toISOString()).limit(3000);check(e);
- const n=(k:string)=>ev?.filter(x=>x.kind===k).length||0;
- await enqueue(db,"system","report",day+"-"+p.hour,"Báo cáo "+p.hour+"h (12 giờ gần nhất)\n"+lines.join("\n")+"\nLượt ghi giá đã đọc lại khớp: "+n("price")+"; lượt cảnh báo: "+n("error")+"; đợt thay đổi lịch: "+(n("booking")+n("occupancy"))+". Lỗi gửi Telegram: "+(ev?.filter(x=>["failed","uncertain","sending"].includes(x.delivery)).length||0)+".");
+ const now=Date.now(),w=activityWindow(now),id=hash(["system","activity",w.key]);
+ // One previous complete hourly window. Cron every 5 minutes can recover a missed boundary
+ // without re-enqueuing a report already created (even if delivery is uncertain).
+ const exists=await db.from(eventTable).select("id").eq("id",id).maybeSingle();check(exists.error);
+ if(exists.data)return;
+ const [states,events,live,pms,plan]=await Promise.all([
+  db.from(stateTable).select("source,expected,offline,health,seen_at").in("source",[...watched]),
+  db.from(eventTable).select("source,kind,message,delivery",{count:"exact"}).gte("created_at",w.start).lt("created_at",w.end).in("kind",["price","booking","occupancy","ai","error","offline","recovered","activity"]).order("created_at").limit(1000),
+  db.from(rev52Table).select("branch,payload").eq("kind","calendar").in("branch",["benthanh","hikari"]),
+  db.rpc("rvg_team_read"),
+  db.from("rvg_price_autopilot_runs").select("status,started_at,finished_at").eq("branch","refined").order("started_at",{ascending:false}).limit(1).maybeSingle()
+ ]);
+ const inventory:Partial<Record<Watched,string>>={};
+ if(!pms.error&&Array.isArray(pms.data?.rows)){
+  try{const board=unpack(pms.data.rows);
+   inventory.refined=PRICE_ROOMS.map(room=>{
+    const d=occupancy(board,"refined",room,w.today);
+    return room+" "+(d.capacity?Math.max(0,d.capacity-d.assigned-d.pending)+"/"+d.capacity+" căn":"chưa rõ tồn");
+   }).join("; ");
+  }catch{/* mark unavailable */}
+ }
+ if(!live.error)for(const branch of ["benthanh","hikari"] as const){
+  const feed=validateFeed52(live.data?.find(r=>r.branch===branch)?.payload,now);
+  if(feed?.kind!=="calendar"||feed.today!==w.today||now-feed.at>25*60000)continue;
+  inventory[branch]=properties[branch].rooms.map(room=>{
+   const c=feed.cells.find(x=>x.roomId===room.id&&x.date===w.today);
+   return room.name+": "+(c?.pms?c.pms.free+"/"+c.pms.total+(/bunk bed/i.test(room.name)?" giường":" phòng")+(c.stop===true?" (đóng)":""):"chưa rõ");
+  }).join("; ");
+ }
+ const last=plan.error?null:plan.data;
+ const refinedPlan=last?new Date(last.finished_at||last.started_at).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"})+" · "+(last.status==="done"?"hoàn thành":last.status==="error"?"lỗi":"đang tính/chờ kiểm tra"):null;
+ await enqueue(db,"system","activity",w.key,activityText({now,states:states.error?null:states.data,events:events.error?null:events.data,truncated:!!events.data&&(events.count===null||events.count>events.data.length),inventory,refinedPlan}));
 }
 export async function POST(req:Request){
  let stage="request";
@@ -123,8 +164,8 @@ export async function POST(req:Request){
   if(me||m?.role!=="admin"||m.enabled!==true)return json({error:"Chỉ Admin."},403);
   if(p.op==="test"){
    const key=Math.floor(Date.now()/60000).toString();
-   await enqueue(db,"system","test",key,"Kiểm tra Telegram V4.6 thành công tới bước gửi.");
-   stage="telegram_flush";return json(await flush(db));
+   await enqueue(db,"system","test",key,"Kiểm tra Telegram V6.1 · tin thử gửi riêng và nhóm (nếu cấu hình).");
+   stage="telegram_flush";return json(await flush(db,hash(["system","test",key])));
   }
   if(p.op!=="heartbeat"||!sourceOK(p.source)||!["refined","benthanh","hikari"].includes(p.source)||typeof p.expected!=="boolean"||typeof p.health!=="boolean")return json({error:"Dữ liệu."},400);
   await heartbeat(db,p.source,p.expected,p.health);
@@ -144,5 +185,5 @@ export async function POST(req:Request){
   }
   return json({ok:true});
  }catch(e){const code=e instanceof NotifyProblem?e.message:"UNEXPECTED";
-  return json({error:"Chưa hoàn thành thông báo.",stage,code,version:"4.6A"},503)}
+  return json({error:"Chưa hoàn thành thông báo.",stage,code,version:"4.6B"},503)}
 }

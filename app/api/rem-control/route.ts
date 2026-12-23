@@ -13,7 +13,7 @@ const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"Cache-Contr
 const connect=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 type DB=ReturnType<typeof connect>;
 const events="rem_notify_v46_event",states="rem_notify_v46_state",runs="rvg_price_autopilot_runs",policies="rvg_price_autopilot_policy";
-const eventKinds=["price","booking","occupancy","ai","error","offline","recovered","report"];
+const eventKinds=["price","booking","occupancy","ai","error","offline","recovered","report","activity"];
 async function snapshot(db:DB){
  const r=await db.rpc("rvg_team_read");
  if(r.error||!r.data||!Array.isArray(r.data.rows)||r.data.rev===undefined)throw Error("PMS");

@@ -12,7 +12,7 @@ type Job={jobname:string;schedule:string;active:boolean;last_status:string|null;
 type Status={at:string;today:string;revision:number|null;facilities:{key:string;name:string;host:boolean;board:boolean}[];metrics:ReturnType<typeof branchMetrics>|null;heartbeats:Heart[]|null;events:EventRow[]|null;policies:Record<string,{enabled:boolean;autoSend:boolean;market:boolean}>|null;runs:Record<string,Run|null>;jobs:Job[]|null;push:{configured:boolean;devices:number|null;last:{status:string;finished_at:string|null}|null};telegram:{configured:boolean;group:boolean};counts:Record<string,number|null>;warnings:string[]};
 type Preview={revision:number;today:string;market:string;rows:ReturnType<typeof previewGrid>;branch:string};
 const names:Record<string,string>={rem:"REM Rivergate",refined:"Refined Saigon",benthanh:"Bến Thành",hikari:"Hikari Bùi Viện",system:"Hệ thống"};
-const kinds:Record<string,string>={price:"Xác minh giá",booking:"Đổi booking",occupancy:"Công suất",ai:"AI",error:"Lỗi",offline:"Mất tín hiệu",recovered:"Phục hồi",report:"Báo cáo"};
+const kinds:Record<string,string>={price:"Xác minh giá",booking:"Đổi booking",occupancy:"Công suất",ai:"AI",error:"Lỗi",offline:"Mất tín hiệu",recovered:"Phục hồi",report:"Báo cáo",activity:"AI báo cáo giờ"};
 const money=(v:number|null|undefined)=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("vi-VN")+" đ":"—";
 const num=(v:number|null|undefined)=>typeof v==="number"?v.toLocaleString("vi-VN"):"—";
 const date=(s:string|null|undefined)=>s?new Date(s).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"}):"—";
