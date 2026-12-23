@@ -7,7 +7,7 @@ import {aiBatches} from "./aiBatch";
 import {dateRange,type Snapshot,type PropertyKey,type AiReply} from "./model";
 type AutoBranch={pmsAt?:number;events?:NotifyEvent[];at:number;message:string;slot:string;aiAt:number;coverage:number;count:number;sent:number;proposals:{room:string;date:string;price:number}[]};
 type AutoStatus={on:boolean;write:boolean;writeHikari?:boolean;branches:Record<string,AutoBranch>};
-type Reply={note?:string;auto?:AutoStatus;autoClaim?:{token:string;snapshot:Snapshot}};
+type Reply={feed?:{branch:string;kind:string;at:number;today:string}[];note?:string;auto?:AutoStatus;autoClaim?:{token:string;snapshot:Snapshot}};
 function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
  return new Promise((resolve,reject)=>{
   if(location.origin!=="https://rivergate-pms.vercel.app")return reject(Error("Mở REM chính thức."));
@@ -20,6 +20,7 @@ function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
 export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
  const [status,S]=useState<AutoStatus|null>(null);
  const [notifyStatus,N]=useState("");
+ const [syncStatus,SS]=useState("Chờ đồng bộ lịch V5.2.");
  useEffect(()=>{
   let active=true,running=false;
   async function cycle(){
@@ -62,11 +63,33 @@ export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
   void cycle();const id=setInterval(()=>void cycle(),60000);
   return ()=>{active=false;clearInterval(id)};
  },[actor]);
+ // Independent, read-only upload; never delays the existing price cycle.
+ useEffect(()=>{
+  let active=true,running=false;const sent=new Map<string,number>();
+  async function sync(){
+   if(!active||running)return;running=true;
+   try{
+    const r=await ask(actor,"revenue_feed");
+    if(!active)return;
+    const now=Date.now(),feeds=(r.feed||[]).filter(f=>Number.isFinite(f.at)&&now-f.at<48*3600000&&f.at>=(sent.get(f.branch+"|"+f.kind)||0)+1);
+    if(!feeds.length){SS(r.feed?.length?"Lịch đã đồng bộ; đang chờ bản mới.":"Đợi tiện ích đọc lịch Noburi lần đầu.");return}
+    const session=(await db().auth.getSession()).data.session;
+    if(!session?.access_token||session.user.id!==actor||!active)return;
+    const res=await fetch("/api/rem-revenue-sync",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({feeds}),signal:AbortSignal.timeout(30000)});
+    const body=await res.json();if(!res.ok||!body.ok)throw Error(body.error||"Chưa đồng bộ lịch.");
+    for(const f of feeds)sent.set(f.branch+"|"+f.kind,f.at);
+    if(active)SS("Đã đồng bộ "+feeds.length+" nguồn lịch/đơn · "+new Date().toLocaleTimeString("vi-VN"));
+   }catch(e){if(active)SS(e instanceof Error?e.message:"Chưa kết nối lịch V5.2.")}
+   finally{running=false}
+  }
+  void sync();const timer=setInterval(()=>void sync(),60000);
+  return()=>{active=false;clearInterval(timer)};
+ },[actor]);
  if(!show)return null;
  return <section style={{margin:"12px",padding:"14px",background:"#eff7f4",border:"1px solid #c4dad4",borderRadius:"10px",color:"#174942"}}>
- <b>Revenue Autopilot · V4.6</b><p>{status?.on?((status.write||status.writeHikari)?"Tự gửi có giới hạn: "+[status.write?"Bến Thành":"",status.writeHikari?"Hikari":""].filter(Boolean).join(" · "):"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V4.5B để bật."}</p>
+ <b>Revenue Autopilot · V5.2</b><p>{status?.on?((status.write||status.writeHikari)?"Tự gửi có giới hạn: "+[status.write?"Bến Thành":"",status.writeHikari?"Hikari":""].filter(Boolean).join(" · "):"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V5.2 để bật."}</p>
  <div><button type="button" onClick={async()=>{N("Đang kiểm tra…");N(await testNotify())}}>Gửi thử Telegram</button> <small role="status">{notifyStatus}</small></div>
- <small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), tự gửi 4 hạng đã map nếu bật riêng; tối đa 60 ô. Không tự mở bán hay thay đổi tồn.</small>
+ <small role="status">{syncStatus} · Không tốn token AI.</small><br/><small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), tự gửi 4 hạng đã map nếu bật riêng; tối đa 60 ô. Không tự mở bán hay thay đổi tồn.</small>
  {status?.on&&Object.entries(status.branches).map(([k,b])=><details key={k} style={{marginTop:"8px"}}><summary>{k==="hikari"?"Hikari":"Bến Thành"} · {b.message} · PMS {b.coverage}/{b.count}</summary><p>Kiểm tra: {b.at?new Date(b.at).toLocaleString("vi-VN"):"—"} · AI: {b.aiAt?new Date(b.aiAt).toLocaleString("vi-VN"):"—"}</p>{b.proposals?.length>0&&<div style={{maxHeight:"200px",overflow:"auto"}}>{b.proposals.map(p=><div key={p.room+"|"+p.date}>{p.date} · {p.room} · {p.price.toLocaleString("vi-VN")} đ</div>)}</div>}</details>)}
  </section>
 }

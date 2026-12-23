@@ -7,6 +7,7 @@ import {propertyKeys,properties} from "../../team/rates/multi/model";
 import {isHost} from "../../team/rates/multi/host";
 import {forecast} from "../../team/rates/intelligence";
 import {historyTable,summarizeObservations,type Observation} from "../../team/control/multiHistory";
+import {rev52Table,combine52,type Calendar52,type Bookings52} from "../../team/control/revenue52";
 export const maxDuration=60;
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const connect=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -62,12 +63,18 @@ export async function POST(req:Request){
   if(p.op==="status")return json(await status(db));
   if(p.op==="intelligence"&&(p.branch==="rem"||p.branch==="refined")){
    const today=vnToday(),data=await snapshot(db);
-   return json({mode:"pms",revision:data.rev,at:new Date().toISOString(),...forecast(unpack(data.rows),p.branch,today,Date.now())});
+   const remote=p.branch==="refined"?await db.from(rev52Table).select("payload").eq("branch","refined").eq("kind","bookings").maybeSingle():null;
+   const source=remote?.data?.payload as Bookings52|undefined;
+   return json({mode:"pms",revision:data.rev,at:new Date().toISOString(),...forecast(unpack(data.rows),p.branch,today,Date.now()),source:source?{at:source.at,seen:source.seen,uncertain:source.uncertain,excluded:source.excluded,historyStart:source.historyStart}:null});
   }
   if(p.op==="intelligence"&&propertyKeys.includes(p.branch)){
-   const today=vnToday(), h=await db.from(historyTable).select("*").eq("branch",p.branch).gte("stay_day",today).order("observed_at",{ascending:false}).limit(1000);
-   if(h.error)return json({error:"Chưa đọc được lịch sử V5.1. Kiểm tra SQL cài đặt."},503);
-   return json({mode:"multi",branch:p.branch,today,at:new Date().toISOString(),rows:summarizeObservations(h.data as Observation[])});
+   const today=vnToday(),[h,live]=await Promise.all([
+    db.from(historyTable).select("*").eq("branch",p.branch).gte("stay_day",today).order("observed_at",{ascending:false}).limit(1000),
+    db.from(rev52Table).select("kind,payload").eq("branch",p.branch)
+   ]);
+   if(live.error)return json({error:"Chưa đọc được lịch V5.2. Kiểm tra SQL cài đặt."},503);
+   const cal=live.data?.find(r=>r.kind==="calendar")?.payload as Calendar52|undefined,book=live.data?.find(r=>r.kind==="bookings")?.payload as Bookings52|undefined;
+   return json({mode:"multi",branch:p.branch,today,at:new Date().toISOString(),rows:h.error?[]:summarizeObservations(h.data as Observation[]),schedule:combine52(p.branch,today,cal??null,book??null)});
   }
   if(p.op==="preview"&&(p.branch==="rem"||p.branch==="refined")){
    const today=vnToday(),data=await snapshot(db);
