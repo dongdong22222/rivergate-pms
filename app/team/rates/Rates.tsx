@@ -1,4 +1,5 @@
 "use client";
+import {rememberedChoice,rememberChoice} from "../navigationMemory";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {db} from "../../Access";
 import {expectedNet,publicForNet} from "./commission";
@@ -37,7 +38,7 @@ function PriceInput({value,label,onChange,onNext,invalid}:{value:string;label:st
  return <input type="text" inputMode="numeric" autoComplete="off" aria-label={label} aria-invalid={!!invalid} value={focus?value:value?money(Number(value)):""} placeholder="—" onFocus={e=>{setFocus(true);e.target.select()}} onBlur={()=>setFocus(false)} onChange={e=>onChange(moneyInput(e.target.value))} onKeyDown={e=>{if(e.key==="Enter"&&onNext){e.preventDefault();onNext(e.shiftKey)}}}/>;
 }
 export default function Rates({today,initialBranch,actor,board}:{today:string;initialBranch:Branch;actor:string;board:Board}){
- const [branch,setBranch]=useState<Branch>(initialBranch),[basis,setBasis]=useState<Basis>("expedia");
+ const [branch,setBranch]=useState<Branch>(()=>rememberedChoice<Branch>(actor,"legacyRateBranch",["rem","refined"],initialBranch)),[basis,setBasis]=useState<Basis>("expedia");
  const [from,setFrom]=useState(today),[count,setCount]=useState(14),[roomFilter,setRoomFilter]=useState<PriceRoom|"all">("all"),[showChannels,setShowChannels]=useState(false);
  const [draft,setDraft]=useState<Drafts>({}),[invalid,setInvalid]=useState<Record<string,string>>({}),[loaded,setLoaded]=useState("");
  const [bulkOpen,setBulkOpen]=useState(false),[batchRooms,setBatchRooms]=useState<PriceRoom[]>([...rooms]),[batchFrom,setBatchFrom]=useState(today),[batchTo,setBatchTo]=useState(dateAdd(today,6)),[batchDays,setBatchDays]=useState("all"),[batchValue,setBatchValue]=useState("1000000"),[batchMode,setBatchMode]=useState<"fixed"|"percent"|"net">("fixed"),[batchPct,setBatchPct]=useState(10);
@@ -47,6 +48,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
  const [analysisDays,setAnalysisDays]=useState(7);
  const root=useRef<HTMLDivElement>(null),storageKey="rem-price-draft-26:"+actor;
  const loadToken=storageKey+"|"+today;
+ useEffect(()=>{rememberChoice(actor,"legacyRateBranch",branch)},[actor,branch]);
  const effective:Basis=branch==="rem"?"planned":basis;
  const days=useMemo(()=>Array.from({length:count},(_,i)=>dateAdd(from,i)),[from,count]);
  const visibleRooms=roomFilter==="all"?rooms:rooms.filter(r=>r===roomFilter);

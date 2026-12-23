@@ -1,4 +1,5 @@
 "use client";
+import {rememberedChoice,rememberChoice} from "../../navigationMemory";
 import {useEffect,useState} from "react";
 import {db} from "../../../Access";
 import {dateAdd} from "../priceModel";
@@ -25,7 +26,8 @@ function exchange(actor:string,cmd:string,extra:object):Promise<Reply>{
  });
 }
 export default function MultiRates({actor,today,initial}:{actor:string;today:string;initial:PropertyKey}){
- const [branch,B]=useState(initial),[from,F]=useState(today),[length,L]=useState(initial==="hikari"?15:30),[snap,S]=useState<Snapshot|null>(null),[draft,D]=useState<Record<string,string>>({}),[busy,U]=useState(""),[err,E]=useState(""),[msg,M]=useState(""),[ai,A]=useState<AiReply|null>(null),[web,W]=useState(true),[preview,P]=useState<{token:string;rows:Preview[]}|null>(null),[filter,Q]=useState("all"),[bulkVal,V]=useState(""),[closed,C]=useState(false),[bulkMode,BM]=useState<"public"|"net">("public");
+ const [branch,B]=useState(()=>rememberedChoice(actor,"multiRateBranch",propertyKeys,initial)),[from,F]=useState(today),[length,L]=useState(branch==="hikari"?15:30),[snap,S]=useState<Snapshot|null>(null),[draft,D]=useState<Record<string,string>>({}),[busy,U]=useState(""),[err,E]=useState(""),[msg,M]=useState(""),[ai,A]=useState<AiReply|null>(null),[web,W]=useState(true),[preview,P]=useState<{token:string;rows:Preview[]}|null>(null),[filter,Q]=useState("all"),[bulkVal,V]=useState(""),[closed,C]=useState(false),[bulkMode,BM]=useState<"public"|"net">("public");
+ useEffect(()=>{rememberChoice(actor,"multiRateBranch",branch)},[actor,branch]);
  const prop=properties[branch],to=dateAdd(from,length-1),dates=dateRange(from,to,today)||[];
  const [progress,PG]=useState("");
  const [hostInputs,HI]=useState<Record<string,HostInput>>({}),[loaded,HL]=useState(""),[clock,CT]=useState(Date.now());

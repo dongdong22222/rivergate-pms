@@ -1,4 +1,5 @@
 "use client";
+import {rememberedChoice,rememberChoice} from "./navigationMemory";
 import Inbox from "./noburi/Inbox";
 import PremiumNav from "./PremiumNav";
 import PremiumOverview from "./PremiumOverview";
@@ -209,6 +210,28 @@ function Members({ list, send }: { list: Member[]; send: Send }) {
     </div>
   );
 }
+function allowedTabs(me:Member):string[] {
+  const admin=me.role==="admin";
+  const can=(k:string)=>admin||(me.permissions.includes(k)&&(k!=="expenses"||me.role==="accountant"));
+  return [
+    "Lịch",
+    admin && "Nhận đơn OTA",
+    admin && "Giá OTA",
+    "Tổng quan",
+    can("status") && "Lưu trú",
+    (can("host") || can("settle")) && "Host",
+    can("collect") && "Thu tiền",
+    can("collect") && "Phiếu chi",
+    can("approve") && "Duyệt",
+    can("approve") && "Sổ quỹ",
+    (admin || (me.role === "accountant" && can("approve"))) && "Đối soát OTA",
+    mayReport(me) && "Báo cáo",
+    can("expenses") && "Căn hộ",
+    can("expenses") && "Chi phí",
+    admin && "Nhân sự",
+    can("audit") && "Nhật ký",
+  ].filter((t): t is string => !!t);
+}
 export default function Team() {
   const [compact, collapse] = useState(false);
   const [branchView,setBranchView]=useState<BranchView>("rem");
@@ -225,7 +248,14 @@ export default function Team() {
   const [fresh, observe] = useState<State | null>(null);
   const [jump, goTo] = useState<Notice | null>(null);
   const [visit, jumpKey] = useState(0);
+  const navOwner=useRef("");
+  const initialLoaded=useRef(false);
   const lock = useRef(false);
+  useEffect(()=>{
+    if(!state || navOwner.current!==state.me.user_id)return;
+    if(allowedTabs(state.me).includes(tab))rememberChoice(state.me.user_id,"tab",tab);
+    rememberChoice(state.me.user_id,"branchView",branchView);
+  },[state?.me,tab,branchView]);
   const menu = useRef<HTMLElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -288,6 +318,11 @@ export default function Team() {
           "Hãy cập nhật cả app/api/team/route.ts lên V1.7C rồi tải lại.",
         );
       if (saved && next.rev !== committed) E((x) => x + 1);
+      if(navOwner.current!==next.me.user_id){
+        navOwner.current=next.me.user_id;
+        T(rememberedChoice(next.me.user_id,"tab",allowedTabs(next.me),"Lịch"));
+        setBranchView(rememberedChoice<BranchView>(next.me.user_id,"branchView",["rem","refined","all"],"rem"));
+      }else if(!allowedTabs(next.me).includes(tab))T("Lịch");
       observe(null);
       S(next);
       X(false);
@@ -338,6 +373,7 @@ export default function Team() {
       );
       return false;
     } finally {
+      initialLoaded.current=true;
       lock.current = false;
       B(false);
     }
@@ -499,6 +535,7 @@ export default function Team() {
       (o) => o.status === "Đã check-in" && registration(o, v.today).needs,
     ).length;
   }, [state, fresh]);
+  if (!state && busy && !initialLoaded.current) return <main className="tm pmsShell"><div className="veil" role="status">Đang kết nối REM…</div></main>;
   if (!state)
     return (
       <Login
@@ -572,24 +609,7 @@ export default function Team() {
     }
     T(t);
   };
-  const tabs = [
-    "Lịch",
-    admin && "Nhận đơn OTA",
-    admin && "Giá OTA",
-    "Tổng quan",
-    can("status") && "Lưu trú",
-    (can("host") || can("settle")) && "Host",
-    can("collect") && "Thu tiền",
-    can("collect") && "Phiếu chi",
-    can("approve") && "Duyệt",
-    can("approve") && "Sổ quỹ",
-    (admin || (me.role === "accountant" && can("approve"))) && "Đối soát OTA",
-    mayReport(me) && "Báo cáo",
-    can("expenses") && "Căn hộ",
-    can("expenses") && "Chi phí",
-    admin && "Nhân sự",
-    can("audit") && "Nhật ký",
-  ].filter((t): t is string => !!t);
+  const tabs = allowedTabs(me);
   return (
     <main
       className={
