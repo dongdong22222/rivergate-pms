@@ -1,0 +1,11 @@
+.remPush48{max-width:780px;margin:10px auto 28px;padding:12px;color:var(--ink,#153c3b);display:grid;gap:12px}
+.remPushHead,.remPushCard{border:1px solid #d8e5e2;border-radius:14px;background:#fff;padding:18px;box-shadow:0 3px 10px #0c343d08}
+.remPushHead{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#eef7f3}
+.remPushHead h2,.remPushCard h3{margin:0 0 8px;color:#143d3b}
+.remPush48 p{margin:8px 0;line-height:1.5;color:#4e6660;font-size:14px}
+.remPushHead>span{white-space:nowrap;padding:6px 10px;border-radius:20px;background:#fff1dd;color:#845514;font-size:12px;font-weight:600}
+.remPushHead>span[data-on=true]{background:#d8f4e5;color:#135e42}
+.remPushStatus{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e4eeeb}
+.remPushActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.remPush48 li{margin:7px 0;line-height:1.4}
+@media(max-width:550px){.remPush48{padding:8px}.remPushCard,.remPushHead{padding:14px}.remPushActions button{flex:1 1 42%;min-height:42px}}

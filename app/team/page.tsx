@@ -1,5 +1,6 @@
 "use client";
 import {rememberedChoice,rememberChoice} from "./navigationMemory";
+import PushSettings,{stopPushOnLogout} from "./push/PushSettings";
 import Inbox from "./noburi/Inbox";
 import PremiumNav from "./PremiumNav";
 import PremiumOverview from "./PremiumOverview";
@@ -228,6 +229,7 @@ function allowedTabs(me:Member):string[] {
     mayReport(me) && "Báo cáo",
     can("expenses") && "Căn hộ",
     can("expenses") && "Chi phí",
+    admin && "Thông báo điện thoại",
     admin && "Nhân sự",
     can("audit") && "Nhật ký",
   ].filter((t): t is string => !!t);
@@ -504,6 +506,7 @@ export default function Team() {
     return load(p);
   };
   const logout = async () => {
+    await stopPushOnLogout();
     await db().auth.signOut({ scope: "local" });
     location.reload();
   };
@@ -905,6 +908,7 @@ export default function Team() {
                 costs={tab === "Chi phí"}
               />
             )}
+            {tab === "Thông báo điện thoại" && admin && <PushSettings key={me.user_id}/>}
             {tab === "Nhật ký" && can("audit") && (
               <section className="box auditDesk">
                 <h2>
