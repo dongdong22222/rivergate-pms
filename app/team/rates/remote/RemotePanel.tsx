@@ -9,7 +9,7 @@ const runtime=()=> (globalThis as any).chrome?.runtime;
 function ext(actor:string,branch:string,cmd:string,extra:object):Promise<any>{
  return new Promise((resolve,reject)=>{
   const rt=runtime();if(!rt?.sendMessage||location.origin!=="https://rivergate-pms.vercel.app")return reject(Error("offline"));
-  const timer=setTimeout(()=>reject(Error("timeout")),85000);
+  const timer=setTimeout(()=>reject(Error("timeout")),cmd==="commit"||cmd==="commitRates"?275000:85000);
   try{rt.sendMessage(branch==="refined"?REFINED:MULTI_EXTENSION,{v:branch==="refined"?32:41,actor,cmd,...extra},(r:any)=>{
    clearTimeout(timer);if(rt.lastError||!r)reject(Error("offline"));else resolve(r);
   })}catch{clearTimeout(timer);reject(Error("offline"))}

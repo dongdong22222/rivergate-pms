@@ -8,7 +8,7 @@ import {dateOK,dateAdd,vnToday} from "../priceModel";
 export const properties=config;
 export type PropertyKey=keyof typeof config;
 export const propertyKeys=Object.keys(config) as PropertyKey[];
-export type Cell={room:string;roomId:string;date:string;base:number|null;stop:boolean|null;available:number|null;bookingNet:number|null;expediaNet:number|null;hostInheritanceOK:boolean;write:boolean;pms?:PmsInventory|null};
+export type Cell={room:string;roomId:string;date:string;base:number|null;stop:boolean|null;available:number|null;bookingNet:number|null;expediaNet:number|null;hostInheritanceOK:boolean;write:boolean;seed?:boolean;pms?:PmsInventory|null};
 export type Snapshot={branch:string;from:string;to:string;cells:Cell[];notes:string[];at:number};
 export type Suggest={id:string;price:number;reason:string};
 export type AiReply={suggestions:Suggest[];summary:string;sources:{url:string;title:string}[];used:number;marketSearched:boolean};

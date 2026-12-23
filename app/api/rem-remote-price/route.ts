@@ -1,5 +1,7 @@
 import {createClient} from "@supabase/supabase-js";
-import {uuid,validateRequest,safeReply,resultStatus} from "../../team/rates/remote/model";
+import {validatePolicy} from "../../team/rates/autopilotModel";
+import {properties} from "../../team/rates/multi/model";
+import {uuid,validateRequest,safeReply,resultStatus,type RequestPayload} from "../../team/rates/remote/model";
 export const maxDuration=60;
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const table="rem_remote_v53_job";
@@ -26,24 +28,36 @@ export async function POST(req:Request){
    if(x.error)throw Error("SQL");
    return x.data;
   }
+  async function checkFloor(payload:RequestPayload){
+   if(!["rem","refined"].includes(payload.branch))return true;
+   const q=await db.from("rvg_price_autopilot_policy").select("config").eq("branch",payload.branch).maybeSingle();
+   const policy=q.error?null:validatePolicy(q.data?.config);if(!policy)return false;
+   const floors:Record<string,number>={};
+   for(const [k,v] of Object.entries(policy.floors)){if(typeof v==="number")floors[payload.branch==="rem"&&k==="Studio sofa"?"Studio Sofabed":k]=Math.ceil(v/.6)}
+   if(payload.rows.some(r=>{const name=payload.branch==="refined"?r.room:properties.rem.rooms.find(x=>x.id===r.roomId)?.name;return !name||!floors[name]||r.rate<floors[name]}))return false;
+   payload.floors=floors;return true;
+  }
   let out;
   if(op==="enqueue"){
    if(!["read","prepare"].includes(p.kind))return json({error:"Loại lệnh không hợp lệ."},400);
    const validated=validateRequest(p.payload,p.kind);
    if(!validated)return json({error:"Phạm vi, giá, mapping hoặc xác nhận Host không hợp lệ."},400);
+   if(p.kind==="prepare"&&!await checkFloor(validated))return json({error:"price_floor"},400);
    out=await rpc(validated,p.kind);
   }else if(op==="finish"){
    const q=await db.from(table).select("kind,status,payload,result,worker,deadline").eq("actor",user.id).eq("id",p.id).maybeSingle();
    if(q.error||!q.data||q.data.status!=="running"||q.data.worker!==p.worker)return json({error:"expired"},409);
    const kind=q.data.kind as "read"|"prepare"|"commit";
    let result:any=safeReply(kind,q.data.payload,p.result);
-   if(kind==="commit"&&result?.accepted&&result.count!==q.data.result?.changes)result=null;
+   if(kind==="commit"&&(typeof result?.total==="number"?result.total!==q.data.result?.changes:result?.accepted&&result.count!==q.data.result?.changes))result=null;
    const status=resultStatus(kind,result);
    if(!result)result={note:kind==="commit"?"uncertain":"invalid"};
    out=await rpc(result,status);
   }else if(op==="commit"){
    const q=await db.from(table).select("payload,status").eq("actor",user.id).eq("id",p.id).maybeSingle();
-   if(q.error||q.data?.status!=="prepared"||!validateRequest(q.data.payload,"prepare"))return json({error:"expired"},409);
+   const validated=q.data?.status==="prepared"?validateRequest(q.data.payload,"prepare"):null;
+   if(q.error||!validated)return json({error:"expired"},409);
+   if(!await checkFloor(validated))return json({error:"price_floor"},400);
    out=await rpc();
   }else if(op==="ack"){
    if(p.confirm!==true)return json({error:"Cần xác nhận đã kiểm tra Noburi."},400);

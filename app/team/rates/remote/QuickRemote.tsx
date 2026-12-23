@@ -3,6 +3,7 @@ import {useState} from "react";
 import {dateOK,dateAdd,PRICE_ROOMS,fromEntry} from "../priceModel";
 import {properties,guestToBase,validPrice} from "../multi/model";
 import {isHost,blankHost,quoteInput,hostFloor,validQuoteOn,type HostInput} from "../multi/host";
+import {bulkSummary} from "../bulkPolicy";
 import {remoteApi,remoteExchange,labels} from "./client";
 import {keys,type RemoteBranch} from "./model";
 import "./remote.css";
@@ -38,7 +39,7 @@ export default function QuickRemote({actor,today}:{actor:string;today:string}){
   U("commit");M("");
   try{
    const r=await remoteExchange(actor,branch,ref?"commitRates":"commit",{token:review.token});
-   M(r.unchanged?"Giá đã khớp, không cần gửi.":r.verified?"Đã đọc lại khớp "+r.count+" giá gốc Noburi. Chờ OTA xử lý; chưa xác minh giá public.":"Chưa rõ kết quả. Kiểm tra trực tiếp Noburi.");
+   M(typeof r.total==="number"?bulkSummary(r):r.unchanged?"Giá đã khớp, không cần gửi.":r.verified?"Đã đọc lại khớp "+r.count+" giá gốc Noburi. Chờ OTA xử lý; chưa xác minh giá public.":"Chưa rõ kết quả. Kiểm tra trực tiếp Noburi.");
   }catch(e){M(e instanceof Error?e.message:"Chưa xác định kết quả. Không gửi lặp.")}
   finally{U("");V(null)}
  }

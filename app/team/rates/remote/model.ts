@@ -5,7 +5,7 @@ import {readPms} from "../multi/occupancy";
 export const keys=["refined",...propertyKeys] as const;
 export type RemoteBranch=typeof keys[number];
 export type RemoteRow={roomId?:string;room?:string;date:string;rate:number};
-export type RequestPayload={branch:RemoteBranch;from:string;to:string;rows:RemoteRow[];hostQuotes:Quote[];allowClosed:boolean};
+export type RequestPayload={branch:RemoteBranch;from:string;to:string;rows:RemoteRow[];hostQuotes:Quote[];allowClosed:boolean;allowSeed?:boolean;floors?:Record<string,number>};
 export const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const max=(x:unknown,n:number):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0&&x<=n;
 const nullable=(x:unknown,n:number)=>x===null||max(x,n);
@@ -17,7 +17,8 @@ export function validateRequest(p:any,kind:"read"|"prepare",today=vnToday(),now=
  if(ref&&kind==="read")return null;
  if(!ref&&!prop?.write&&kind==="prepare")return null;
  if(!dateOK(p.from)||!dateOK(p.to)||p.from<today||p.to<p.from||p.to>dateAdd(p.from,branch==="hikari"?14:29)||p.to>dateAdd(today,365))return null;
- const out:RequestPayload={branch,from:p.from,to:p.to,rows:[],hostQuotes:[],allowClosed:p.allowClosed===true};
+ const out:RequestPayload={branch,from:p.from,to:p.to,rows:[],hostQuotes:[],allowClosed:p.allowClosed===true,allowSeed:p.allowSeed===true};
+ if(branch==="rem"||ref){out.floors={};for(const [k,v] of Object.entries(p.floors??{})){if(typeof v==="number"&&amountOK(v))out.floors[k]=v}}
  if(kind==="read")return out;
  if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>(branch==="hikari"?60:ref?120:180))return null;
  const seen=new Set<string>();
@@ -46,7 +47,7 @@ export function safeReply(kind:"read"|"prepare"|"commit",p:RequestPayload,r:any)
   for(const c of s.cells){
    const room=prop.rooms.find(x=>x.id===c?.roomId),key=c?.roomId+"|"+c?.date;
    if(!room||!dates.includes(c.date)||seen.has(key)||!nullable(c.base,100000000)||!nullable(c.available,10000)||!(c.stop===null||typeof c.stop==="boolean")||!nullable(c.bookingNet,100000000)||!nullable(c.expediaNet,100000000)||typeof c.write!=="boolean"||typeof c.hostInheritanceOK!=="boolean")return null;
-   seen.add(key);cells.push({room:room.name,roomId:c.roomId,date:c.date,base:c.base,available:c.available,stop:c.stop,bookingNet:c.bookingNet,expediaNet:c.expediaNet,write:c.write,hostInheritanceOK:c.hostInheritanceOK,pms:readPms(c.pms)});
+   seen.add(key);cells.push({room:room.name,roomId:c.roomId,date:c.date,base:c.base,available:c.available,stop:c.stop,bookingNet:c.bookingNet,expediaNet:c.expediaNet,write:c.write,seed:c.seed===true,hostInheritanceOK:c.hostInheritanceOK,pms:readPms(c.pms)});
   }
   return {snapshot:{branch:prop.branch,from:p.from,to:p.to,at:s.at,cells,notes:Array.isArray(s.notes)?s.notes.filter((x:any)=>typeof x==="string").slice(0,15).map((x:string)=>x.slice(0,250)):[]}};
  }
@@ -59,7 +60,7 @@ export function safeReply(kind:"read"|"prepare"|"commit",p:RequestPayload,r:any)
    if(!row||seen.has(key)||row.rate!==c.rate||!max(c.old,100000000))return null;seen.add(key);
    if(ref){
     if(!(c.stop===null||typeof c.stop==="boolean")||!nullable(c.available,10000))return null;
-    if(c.rate!==c.old&&c.stop!==false&&!p.allowClosed)return {note:"closed"};
+    if(c.rate!==c.old&&(c.stop===null||c.stop===true&&!p.allowClosed))return {note:"closed"};
     preview.push({room:id,date:c.date,rate:c.rate,old:c.old,stop:c.stop,available:c.available,booking:null,expAmazing:null,expRefined:null});
    }
    else{
@@ -69,11 +70,12 @@ export function safeReply(kind:"read"|"prepare"|"commit",p:RequestPayload,r:any)
     preview.push({roomId:id,room:room.name,date:c.date,rate:c.rate,old:c.old,stop:c.stop,available:c.available});
    }
   }
-  if(ref&&preview.length!==p.rows.length)return null;
+  if(ref&&preview.length!==p.rows.length&&(!max(r.blocked,p.rows.length)||r.blocked+preview.length!==p.rows.length))return null;
   const changes=ref?preview.filter(c=>c.old!==c.rate).length:preview.length;
   if(ref&&r.changes!==changes)return null;
-  return {preview,changes};
+  return {preview,changes,blocked:ref&&max(r.blocked,p.rows.length)?r.blocked:0};
  }
+ if((p.branch==="rem"||p.branch==="refined")&&max(r.total,p.rows.length)&&max(r.count,r.total)&&max(r.skipped,r.total)&&max(r.remaining,r.total)&&max(r.uncertain,r.total)&&r.count+r.skipped+r.remaining+r.uncertain===r.total&&max(r.batches,124)&&max(r.completed,r.batches)){return {total:r.total,count:r.count,skipped:r.skipped,remaining:r.remaining,uncertain:r.uncertain,batches:r.batches,completed:r.completed,accepted:r.accepted===true,verified:r.count===r.total&&r.verified===true,unchanged:r.total===0,reason:typeof r.reason==="string"?r.reason.slice(0,40):undefined}}
  if(r.unchanged===true)return {unchanged:true,verified:true,count:0};
  if(r.accepted===true&&max(r.count,p.rows.length)&&r.count>0){
   return {accepted:true,verified:r.verified===true,unchangedStock:r.unchangedStock===true,hostChannelMatches:r.hostChannelMatches===true,count:r.count};
@@ -84,6 +86,7 @@ export function resultStatus(kind:"read"|"prepare"|"commit",r:any){
  if(!r)return kind==="commit"?"uncertain":"failed";
  if(r.note)return kind==="commit"&&["uncertain","timeout","network","offline"].includes(r.note)?"uncertain":"failed";
  if(kind==="prepare")return r.changes>0?"prepared":"done";
+ if(kind==="commit"&&typeof r.total==="number")return r.uncertain>0?"uncertain":"done";
  if(kind==="commit"&&r.accepted&&!r.verified)return "uncertain";
  return "done";
 }
