@@ -9,6 +9,7 @@ import ScheduleSync from "./noburi/ScheduleSync";
 import {scan as scanRefined,autoKey,autoStatus} from "./noburi/fullBridge";
 import RatesHub from "./rates/multi/RatesHub";
 import AutoRevenue from "./rates/multi/AutoRevenue";
+import RemotePanel from "./rates/remote/RemotePanel";
 import {BRANCH_NAMES,scopedBoard,refinedSetup,crossOrder,nextOrderNo,type BranchView} from "./branches";
 import "./rates/branches.css";
 import {bridge} from "./noburi/chrome";
@@ -714,6 +715,7 @@ export default function Team() {
           </button>
         </div>
       )}
+      {!!rev&&admin&&<RemotePanel key={state.me.user_id} actor={state.me.user_id} show={tab==="Giá OTA"}/>}
       {!rev ? (
         <section className="box">
           <h2>Khởi tạo dữ liệu nhóm</h2>

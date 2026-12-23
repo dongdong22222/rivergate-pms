@@ -10,6 +10,7 @@ import {readPms,occupancyPct} from "./occupancy";
 import HostPanel from "./HostPanel";
 import {blankHost,hostFloor,isHost,quoteInput,validQuoteOn,type HostInput,type Quote} from "./host";
 import {MULTI_EXTENSION} from "./extension";
+import {remoteApi,remoteExchange} from "../remote/client";
 import "./multi.css";
 type Row={roomId:string;date:string;rate:number};
 type Preview={room:string;roomId:string;date:string;old:number;rate:number;stop:boolean;available:number};
@@ -30,6 +31,9 @@ export default function MultiRates({actor,today,initial}:{actor:string;today:str
  useEffect(()=>{rememberChoice(actor,"multiRateBranch",branch)},[actor,branch]);
  const prop=properties[branch],to=dateAdd(from,length-1),dates=dateRange(from,to,today)||[];
  const [progress,PG]=useState("");
+ const [viaVps,VPS]=useState(false);
+ useEffect(()=>{try{VPS(sessionStorage.getItem("rem53-vps:"+actor)!=="yes"&&(!((globalThis as any).chrome?.runtime?.sendMessage)||matchMedia("(max-width: 720px)").matches))}catch{}},[actor]);
+ const xchange=(cmd:string,extra:object):Promise<Reply>=>viaVps?remoteExchange(actor,branch,cmd,extra):exchange(actor,cmd,extra);
  const [hostInputs,HI]=useState<Record<string,HostInput>>({}),[loaded,HL]=useState(""),[clock,CT]=useState(Date.now());
  const livePms=branch==="benthanh"||branch==="hikari";
  const host=isHost(branch),hostStorage="rem42-host-assumptions:"+actor;
@@ -65,7 +69,7 @@ export default function MultiRates({actor,today,initial}:{actor:string;today:str
  try{
   if(action==="read"){
    if(dirty&&!confirm("Đọc lại sẽ bỏ bản nháp. Tiếp tục?"))return;
-   const r=await exchange(actor,"read",{branch,from,to});
+   const r=await xchange("read",{branch,from,to});
    if(!r.snapshot||r.snapshot.branch!==prop.branch||r.snapshot.from!==from||r.snapshot.to!==to||r.snapshot.cells.length!==prop.rooms.length*dates.length)throw Error("Dữ liệu trả về không khớp lịch.");
    S(r.snapshot);D({});A(null);P(null);M("Đã đọc "+r.snapshot.cells.length+" ô giá. Chưa gửi gì.");
   }else if(action==="ai"&&snap){
@@ -73,7 +77,7 @@ export default function MultiRates({actor,today,initial}:{actor:string;today:str
    let live=snap;
    if(livePms){
     PG("Đang đọc lịch PMS");
-    const r=await exchange(actor,"read",{branch,from,to});
+    const r=await xchange("read",{branch,from,to});
     if(!r.snapshot||r.snapshot.branch!==prop.branch||r.snapshot.from!==from||r.snapshot.to!==to||r.snapshot.cells.length!==prop.rooms.length*dates.length)throw Error("Dữ liệu lịch PMS không khớp phạm vi.");
     live=r.snapshot;S(live);P(null);
    }
@@ -89,14 +93,15 @@ export default function MultiRates({actor,today,initial}:{actor:string;today:str
    M("AI trả "+parts.reduce((n,p)=>n+p.suggestions.length,0)+" giá dự kiến; chưa đưa vào bản nháp, chưa gửi.");
   }else if(action==="prepare"){
    if(!entries.length)throw Error("Không có ô đủ điều kiện gửi.");
-   const r=await exchange(actor,"prepare",{branch,from,to,rows:entries,hostQuotes:quotes});
+   const r=await xchange("prepare",{branch,from,to,rows:entries,hostQuotes:quotes,allowClosed:closed});
    if(!r.token||!Array.isArray(r.preview))throw Error("Bản kiểm tra không hợp lệ.");
+   if(!r.preview.length){M("Giá đã khớp; không cần gửi.");return}
    P({token:r.token,rows:r.preview});
   }else if(action==="commit"&&preview){
    if(!confirm("Gửi "+preview.rows.length+" giá gốc của "+prop.branch+"? Giá gốc có thể lan sang các kênh kế thừa, gồm Booking và Expedia. Không mở/đóng bán."))return;
    if(host&&preview.rows.some(r=>!validQuoteOn(quoteFor(r.roomId),r.date)))throw Error("Xác nhận Host hết hạn. Xác nhận và kiểm tra lại.");
    const t=preview.token;P(null);
-   const r=await exchange(actor,"commit",{branch,token:t});
+   const r=await xchange("commit",{branch,token:t});
    if(r.unchanged){M("Giá đã khớp, không cần gửi.");return}
    if(!r.accepted)throw Error("Chưa xác định kết quả. Kiểm tra Noburi, không gửi lặp.");
    M((r.verified?"Đã đọc lại khớp giá gốc: ":"Noburi tiếp nhận nhưng chưa đọc lại khớp: ")+r.count+" ô. "+(r.unchangedStock?"Tồn và trạng thái bán đọc lại không đổi. ":"Chưa xác minh tồn/trạng thái, kiểm tra Noburi. ")+(host?(r.hostChannelMatches?"Giá Expedia kế thừa đọc lại khớp. ":"Chưa xác minh giá Expedia kế thừa; kiểm tra trực tiếp. "):"")+"Chờ OTA xử lý. Đọc lại trước khi tiếp tục.");
@@ -105,7 +110,8 @@ export default function MultiRates({actor,today,initial}:{actor:string;today:str
  }catch(e){E(e instanceof Error?e.message:"Chưa hoàn thành.")}finally{U("");PG("")}
  }
  function showCell(c:Cell){const id=cellId(c),s=proposed.get(id),floor=host?floorFor(c):null,pms=livePms?readPms(c.pms):null;return <td key={id} className={c.stop===true?"m40closed":c.available===0?"m40full":""}><div className="m40stock">{c.stop===true?"Đóng":c.stop===null?"Chưa rõ":c.available===0?"Hết tồn":"Mở"} · Tồn OTA {c.available??"—"}</div>{livePms&&<div style={{padding:"5px",marginBottom:"5px",borderRadius:"5px",background:pms?(pms.free===0?"#fce4df":"#e2f2e9"):"#f4eee1",fontSize:"11px"}}>{pms?<><b>Trống PMS: {pms.free}/{pms.total}</b><br/>Đặt {pms.booked} · {occupancyPct(pms)}%<br/>Xếp {pms.assigned} · Chờ {pms.pending}</>:"Chưa xác minh lịch PMS"}</div>}<input aria-label={c.room+" "+c.date+" giá khách Expedia"} inputMode="numeric" value={draft[id]??""} onChange={e=>change(id,e.target.value.replace(/[^0-9]/g,""))} placeholder={c.base===null?"—":String(Math.round(c.base*prop.expedia))} disabled={!!busy||(branch==="hikari"&&!c.write)}/>{branch==="hikari"&&!c.write&&<small className="m41unverified">Chỉ đề xuất · chưa đủ mapping để gửi</small>}<small>Gốc: {fmt(c.base)}</small><small>Thực nhận ~ {fmt(draft[id]?netFor(Number(draft[id]),c.roomId):c.base===null?null:netFor(Math.round(c.base*prop.expedia),c.roomId))}</small>{host&&<small className={confirmed(c)?"m41verified":"m41unverified"}>{floor!==null?"Sàn "+fmt(floor):"Chưa có sàn"} · {confirmed(c)?"Host OK":"Chờ Host"}</small>}{host&&!c.hostInheritanceOK&&<small className="m41unverified">Chưa khớp giá Expedia</small>}{prop.booking!==null&&<small>Khách Bkg ~ {fmt(c.bookingNet===null?null:Math.round(c.bookingNet*prop.booking))}</small>}{s&&<button className="m40suggest" title={s.reason} disabled={!!busy||(branch==="hikari"&&!c.write)} onClick={()=>change(id,String(s.price))}>AI {fmt(s.price)}<br/>Nhận ~ {fmt(netFor(s.price,c.roomId))}</button>}</td>}
- return <section className="m40"><div className="m40head"><div><h2>Giá OTA đa cơ sở</h2><p>Giá khách Expedia · cập nhật giá gốc qua Noburi</p></div><strong className="m40badge">V4.5B</strong></div>
+ return <section className="m40"><div className="m40head"><div><h2>Giá OTA đa cơ sở</h2><p>Giá khách Expedia · cập nhật giá gốc qua Noburi</p></div><strong className="m40badge">V5.3</strong></div>
+ <div className="remote53mode"><label>Phương thức kết nối <select value={viaVps?"vps":"local"} disabled={!!busy||!!preview} onChange={e=>VPS(e.target.value==="vps")}><option value="vps">Qua VPS (điện thoại)</option><option value="local">Chrome này</option></select></label><small>{viaVps?"Đọc và gửi qua VPS; giữ trang mở khi chờ kết quả.":"Tiện ích Chrome trên thiết bị hiện tại."}</small></div>
  <div className="m40branches">{propertyKeys.map(k=><button type="button" key={k} aria-pressed={k===branch} disabled={!!busy} onClick={()=>k!==branch&&reset(()=>{B(k);L(k==="hikari"?15:30)})}>{properties[k].branch}</button>)}</div>
  <div className="m40factors"><div>Expedia <b>{prop.expedia.toFixed(3)}</b></div><div>Booking <b>{prop.booking?.toFixed(3)??"—"}</b></div><div>Hạng phòng <b>{prop.rooms.length}</b></div><div><b>{prop.write?"Cho phép gửi có xác nhận":"Chỉ đọc & dự kiến"}</b></div></div>
  <p className="m40meta">Hoa hồng dự kiến 20% trên giá khách · Thực nhận 80% trước chi phí khác. Hệ số OTA chỉ quy đổi giá Extranet; không trừ lần nữa. Giá thị trường đã là giá khách, không tự cộng 25% mỗi lần.</p>
@@ -121,7 +127,7 @@ export default function MultiRates({actor,today,initial}:{actor:string;today:str
  <div className="m40ai"><div><h3>AI phân tích và đề xuất</h3><p>{host?"AI phân tích giá thuê lại/giá thị trường, chi phí và biên lãi; nếu chưa có giá Host chỉ đề xuất tham khảo. Không coi tồn OTA là nhà sở hữu.":"Ước tính giá 7–30 ngày, phân tích khu vực, lễ và cuối tuần; không tự gửi giá. Bến Thành và Hikari dùng lịch PMS khi có; các cơ sở khác không suy công suất từ tồn OTA."}</p></div><label><input type="checkbox" checked={web} onChange={e=>W(e.target.checked)} disabled={!!busy}/> Tra cứu thị trường online (có phí API)</label><button className="m40primary" disabled={!!busy} onClick={()=>void work("ai")}>{busy==="ai"?"Đang phân tích… "+progress:"Phân tích "+length+" ngày"}</button><p className="m40meta">AI: Không giới hạn lượt/ngày. {branch==="hikari"?"Hikari giới hạn 15 ngày (6 hạng × 15 = 90 ô), chia tối đa 2 lượt AI.  ":""} {ai?"Đã ghi nhận "+(ai.used??"—")+" lượt hôm nay tại lần phân tích gần nhất.":""}</p>{err&&<p role="alert" className="m40warn">{err}</p>}
  {ai&&<div className="m40analysis"><p>{ai.summary}</p><p>{ai.marketSearched?"AI có truy vấn web; kiểm tra nguồn và ngày trước khi dùng.":"Không có nguồn thị trường xác minh; giá chỉ là ước tính."} · Đã ghi nhận {ai.used??"—"} lượt chung hôm nay</p>{ai.sources.length>0&&<ul>{ai.sources.map(s=><li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ul>}<button disabled={!!busy||!copyable.length} onClick={()=>{D(old=>({...old,...Object.fromEntries(copyable.map(s=>[s.id,String(s.price)]))}));P(null)}}>Chép {copyable.length} đề xuất đủ mapping vào nháp</button></div>}</div>
  <div className="m40send"><label><input type="checkbox" checked={closed} disabled={!!busy||!prop.write} onChange={e=>{C(e.target.checked);P(null)}}/> Cho phép cập nhật giá các ngày đang đóng (không mở bán)</label><p>{host&&"Chỉ ô có xác nhận Host và giá đạt sàn mới đủ điều kiện gửi. "}{Object.keys(draft).length} ô nháp · {entries.length} ô đủ điều kiện gửi. Giá Booking ước tính từ giá kênh đọc được × hệ số Booking; giá mới dựa trên giá gốc và quy tắc kế thừa hiện tại, không đổi tỷ lệ OTA.</p><button className="m40primary" disabled={!!busy||!entries.length} onClick={()=>void work("prepare")}>{busy==="prepare"?"Đang đối chiếu…":"Kiểm tra trước khi gửi ("+entries.length+")"}</button></div>
- {preview&&<div className="m40review"><h3>Xác nhận giá gốc – {prop.branch}</h3><p>{preview.rows.length} thay đổi. Chỉ gửi rate, không thay đổi tồn, stop_sell hay tỷ lệ kênh. Giá Booking và Expedia kế thừa có thể cùng thay đổi. Bản đối chiếu có hiệu lực 2 phút.</p><div className="m40reviewscroll"><table><thead><tr><th>Hạng</th><th>Ngày</th><th>Giá gốc cũ</th><th>Giá gốc mới</th><th>Giá khách Expedia ~</th><th>Thực nhận ~</th><th>Trạng thái</th></tr></thead><tbody>{preview.rows.map(r=><tr key={cellId(r)}><td>{r.room}</td><td>{r.date}</td><td>{fmt(r.old)}</td><td>{fmt(r.rate)}</td><td>{fmt(Math.round(r.rate*prop.expedia))}</td><td>{fmt(netFor(Math.round(r.rate*prop.expedia),r.roomId))}</td><td>{r.stop?"Đóng":"Mở"} · Tồn {r.available}</td></tr>)}</tbody></table></div><button onClick={()=>P(null)} disabled={!!busy}>Hủy</button> <button className="m40primary" disabled={!!busy||!preview.rows.length} onClick={()=>void work("commit")}>{busy==="commit"?"Đang gửi…":"Gửi giá đã xác nhận"}</button></div>}
+ {preview&&<div className="m40review"><h3>Xác nhận giá gốc – {prop.branch}</h3><p>{preview.rows.length} thay đổi. Chỉ gửi rate, không thay đổi tồn, stop_sell hay tỷ lệ kênh. Giá Booking và Expedia kế thừa có thể cùng thay đổi. {viaVps?"Xác nhận ngay (lệnh từ xa có thời hạn tối đa 85 giây).":"Bản đối chiếu có hiệu lực 2 phút."}</p><div className="m40reviewscroll"><table><thead><tr><th>Hạng</th><th>Ngày</th><th>Giá gốc cũ</th><th>Giá gốc mới</th><th>Giá khách Expedia ~</th><th>Thực nhận ~</th><th>Trạng thái</th></tr></thead><tbody>{preview.rows.map(r=><tr key={cellId(r)}><td>{r.room}</td><td>{r.date}</td><td>{fmt(r.old)}</td><td>{fmt(r.rate)}</td><td>{fmt(Math.round(r.rate*prop.expedia))}</td><td>{fmt(netFor(Math.round(r.rate*prop.expedia),r.roomId))}</td><td>{r.stop?"Đóng":"Mở"} · Tồn {r.available}</td></tr>)}</tbody></table></div><button onClick={()=>{if(viaVps)void remoteApi(actor,{op:"cancel",id:preview.token}).catch(e=>E(e.message));P(null)}} disabled={!!busy}>Hủy</button> <button className="m40primary" disabled={!!busy||!preview.rows.length} onClick={()=>void work("commit")}>{busy==="commit"?"Đang gửi…":"Gửi giá đã xác nhận"}</button></div>}
  </>}
  </section>
 }
