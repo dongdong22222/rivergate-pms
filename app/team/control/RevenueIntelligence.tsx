@@ -28,7 +28,7 @@ export default function RevenueIntelligence({go}:{go:(tab:string)=>void}){
  {err&&<p role="alert" className="c50alert">{err}</p>}{data&&<small>Đọc máy chủ: {stamp(data.at)} · Không phải xác minh giá public OTA</small>}
  </div>
  {data?.mode==="pms"&&<>
- {branch==="refined"&&<div className="c50panel"><h3>Đối chiếu nguồn Noburi</h3><p>{data.source?("Đọc "+stamp(new Date(data.source.at).toISOString())+" · "+data.source.seen+" bản ghi · "+data.source.excluded+" loại trừ · "+data.source.uncertain+" chưa xác định"+(Date.now()-data.source.at>90*60000?" · Dữ liệu cũ":"")):"Đợi tiện ích V1.4.0 đọc đơn Noburi."} Lịch dưới đây lấy từ PMS nội bộ Refined; không cộng hai nguồn để tránh đếm trùng.</p></div>}
+ {(branch==="refined"||branch==="rem")&&<div className="c50panel"><h3>Đối chiếu nguồn Noburi</h3><p>{data.source?("Đọc "+stamp(new Date(data.source.at).toISOString())+" · "+data.source.seen+" bản ghi · "+data.source.excluded+" loại trừ · "+data.source.uncertain+" chưa xác định"+(Date.now()-data.source.at>90*60000?" · Dữ liệu cũ":"")):"Đợi tiện ích V1.4.0 đọc đơn Noburi."} Lịch dưới đây lấy từ PMS nội bộ Refined; không cộng hai nguồn để tránh đếm trùng.</p></div>}
  <div className="c50metrics">
  <Metric label="Gross đã đặt · 30 ngày" value={money(data.bookedGross)} help="Chỉ đơn một dòng lưu trú có Gross; không phải tiền thực nhận"/>
  <Metric label="Kịch bản Gross · 30 ngày" value={money(data.scenarioGross)} help="Mô hình lịch sử; không phải cam kết doanh thu"/>

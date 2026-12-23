@@ -19,13 +19,13 @@ async function action(branch:Branch,op:string,policy?:Policy,signal?:AbortSignal
  return x;
 }
 const ext="lmcllpbmnlgkhlanggpjcdkibiklcikm";
-function sendAuto(actor:string,body:object):Promise<{note?:string;accepted?:boolean;verified?:boolean;unchanged?:boolean;count?:number;skipped?:number}>{
+function sendAuto(actor:string,body:object,branch:Branch):Promise<{note?:string;accepted?:boolean;verified?:boolean;unchanged?:boolean;count?:number;skipped?:number}>{
  return new Promise((resolve,reject)=>{
   if(window.location.origin!=="https://rivergate-pms.vercel.app"){reject(Error("Mở REM chính thức để tự gửi."));return}
   const rt=(globalThis as any).chrome?.runtime;
   if(!rt?.sendMessage){reject(Error("Cần tiện ích REM Giá OTA V2.1."));return}
   const timer=setTimeout(()=>reject(Error("Chưa rõ kết quả tự gửi. Kiểm tra Noburi.")),85000);
-  try{rt.sendMessage(ext,{v:32,cmd:"autoRates",actor,...body},(r:any)=>{clearTimeout(timer);if(rt.lastError||!r)reject(Error("Chưa kết nối tiện ích V2.1."));else resolve(r)})}catch{clearTimeout(timer);reject(Error("Chưa kết nối tiện ích."))}
+  try{rt.sendMessage(branch==="rem"?"agmpbhbckennmlibeganfdfoccdpaini":ext,{v:branch==="rem"?41:32,cmd:branch==="rem"?"remAutoRates":"autoRates",actor,branch,...body},(r:any)=>{clearTimeout(timer);if(rt.lastError||!r)reject(Error("Chưa kết nối tiện ích giá đúng chi nhánh."));else resolve(r)})}catch{clearTimeout(timer);reject(Error("Chưa kết nối tiện ích."))}
  });
 }
 export default function Autopilot({branch,today,actor,onApply,draftRefs}:{branch:Branch;today:string;actor:string;onApply:(rows:Proposal[])=>void;draftRefs:References}){
@@ -75,53 +75,53 @@ export default function Autopilot({branch,today,actor,onApply,draftRefs}:{branch
  },[branch,busy,dirty,data?.policy.enabled]);
  // Monitor the Refined authenticated page, not proof of an OTA connection.
  useEffect(()=>{
-  if(branch!=="refined"||!data)return;
+  if(!data)return;
   const enabled=!!data.policy.enabled&&!!data.policy.autoSend;
-  const beat=()=>{void notify("refined",enabled,true)};
+  const beat=()=>{void notify(branch,enabled,true)};
   beat();const timer=setInterval(beat,60000);return ()=>clearInterval(timer);
  },[branch,data?.policy.enabled,data?.policy.autoSend]);
  // Only publish current, compatible and fresh plans while the authenticated Refined pricing view is open.
  useEffect(()=>{
-  if(branch!=="refined"||busy||dirty||!data?.policy.enabled||!data.policy.autoSend||!run?.finished_at||run.policy?._ap31?.engine!==PRICING_ENGINE)return;
+  if(busy||dirty||!data?.policy.enabled||!data.policy.autoSend||!run?.finished_at||run.policy?._ap31?.engine!==PRICING_ENGINE)return;
   const saved=validatePolicy(data.policy),used=validatePolicy(run.policy);
   if(!saved||JSON.stringify(saved)!==JSON.stringify(used))return;
   const plan=run.proposals.flatMap(p=>{
    const floor=saved.floors[p.room],item=p.price!==null&&fromEntry("refined","expedia",p.price);
-   return floor&&item&&p.price!==null&&p.price>=floor&&p.basis!=="AI tìm giá công khai"&&p.date>=today&&p.date<dateAdd(today,HORIZON)&&priceDraftEligible(p.room,p.demand)
-    ?[{room:p.room,date:p.date,rate:item.base}]:[];
+   return floor&&item&&p.price!==null&&p.price>=floor&&p.basis!=="AI tìm giá công khai"&&p.date>=today&&p.date<dateAdd(today,HORIZON)&&priceDraftEligible(p.room,p.demand)&&(branch!=="rem"||p.demand.capacity>0)
+    ?[{room:p.room,date:p.date,rate:branch==="rem"?Math.ceil(p.price/.6):item.base,capacity:p.demand.capacity,booked:p.demand.assigned+p.demand.pending}]:[];
   });
   if(!plan.length){setAutoStatus("Không có ô đủ giá sàn và điều kiện tự gửi.");return}
-  const floors=Object.fromEntries(Object.entries(saved.floors).flatMap(([r,v])=>{const d=fromEntry("refined","expedia",v);return d?[[r,d.base]]:[]}));
+  const floors=Object.fromEntries(Object.entries(saved.floors).flatMap(([r,v])=>{const d=fromEntry("refined","expedia",v);return d?[[r,branch==="rem"?Math.ceil(v/.6):d.base]]:[]}));
   let stopped=false,inFlight=false;
   const tick=async()=>{
    if(stopped||inFlight||Date.now()-Date.parse(run.finished_at!)>3600000)return;
    inFlight=true;
    try{
-    const r=await sendAuto(actor,{runId:run.id,finished:Date.parse(run.finished_at!),rows:plan,floors,down:saved.down,up:saved.up});
+    const r=await sendAuto(actor,{runId:run.id,finished:Date.parse(run.finished_at!),rows:plan,floors,down:saved.down,up:saved.up},branch);
     if(stopped)return;
-    if(r.verified&&r.count)void notify("refined",true,true,[{id:run.id,kind:"price",count:r.count}]);
-    else if(r.note&&r.note!=="autoApprove")void notify("refined",true,true,[{id:run.id+":error",kind:"error"}]);
-    setAutoStatus(r.note==="autoApprove"?"Bật tự gửi trong tiện ích Chrome V2.1.":r.note==="check"||r.note==="uncertain"?"Tự gửi đã dừng: cần kiểm tra giá tại Noburi.":r.note?"Chưa gửi: "+r.note:r.verified?"Đã gửi "+r.count+" ô; giá gốc đọc lại khớp. Chờ OTA.":r.unchanged?"Không có thay đổi đủ điều kiện; bỏ qua "+r.skipped+" ô.":"Đã tiếp nhận; kiểm tra Noburi.");
-   }catch(e){if(!stopped){void notify("refined",true,true,[{id:run.id+":error",kind:"error"}]);setAutoStatus(e instanceof Error?e.message:"Chưa kết nối.")}}
+    if(r.verified&&r.count)void notify(branch,true,true,[{id:run.id,kind:"price",count:r.count}]);
+    else if(r.note&&r.note!=="autoApprove")void notify(branch,true,true,[{id:run.id+":error",kind:"error"}]);
+    setAutoStatus(r.note==="autoApprove"?"Bật tự gửi đúng chi nhánh trong tiện ích Chrome.":r.note==="check"||r.note==="uncertain"?"Tự gửi đã dừng: cần kiểm tra giá tại Noburi.":r.note?"Chưa gửi: "+r.note:r.verified?"Đã gửi "+r.count+" ô; giá gốc đọc lại khớp. Chờ OTA.":r.unchanged?"Không có thay đổi đủ điều kiện; bỏ qua "+r.skipped+" ô.":"Đã tiếp nhận; kiểm tra Noburi.");
+   }catch(e){if(!stopped){void notify(branch,true,true,[{id:run.id+":error",kind:"error"}]);setAutoStatus(e instanceof Error?e.message:"Chưa kết nối.")}}
    finally{inFlight=false}
   };
   void tick();const timer=setInterval(tick,60000);return ()=>{stopped=true;clearInterval(timer)};
  },[branch,actor,today,busy,dirty,data?.policy,run]);
  const lastStatus=last?.status==="running"?(Date.now()-Date.parse(last.started_at)>120000?"Chưa hoàn tất · chờ khung tiếp theo":"Đang tính"):last?.status==="done"?"Hoàn thành":last?"Lỗi":"Chưa chạy";
  return <section className="p26-panel ap30" aria-label="Revenue Autopilot">
-  <div className="ap30-head"><div><div className="ap30-eyebrow">REVENUE AUTOPILOT</div><h2>AI quản lý giá 30 ngày</h2><p>{rangeFmt(today)} – {rangeFmt(dateAdd(today,HORIZON-1))} · {BRANCH_NAMES[branch]} · tự lưu kế hoạch giá trên máy chủ</p></div><div className="ap30-actions"><span className="ap30-lock">{branch==="refined"&&data?.policy.autoSend?"Tự gửi · Chrome":"Chưa tự đẩy OTA"}</span><button disabled={!!busy} onClick={()=>submit("status")}>{busy==="status"?"Đang tải…":"↻ Làm mới"}</button><button className="p26-primary" disabled={!!busy||!data||dirty} onClick={()=>submit("run")}>{busy==="run"?"Đang phân tích…":"Tạo đề xuất ngay"}</button></div></div>
+  <div className="ap30-head"><div><div className="ap30-eyebrow">REVENUE AUTOPILOT</div><h2>AI quản lý giá 30 ngày</h2><p>{rangeFmt(today)} – {rangeFmt(dateAdd(today,HORIZON-1))} · {BRANCH_NAMES[branch]} · tự lưu kế hoạch giá trên máy chủ</p></div><div className="ap30-actions"><span className="ap30-lock">{data?.policy.autoSend?"Tự gửi · Chrome":"Chưa tự đẩy OTA"}</span><button disabled={!!busy} onClick={()=>submit("status")}>{busy==="status"?"Đang tải…":"↻ Làm mới"}</button><button className="p26-primary" disabled={!!busy||!data||dirty} onClick={()=>submit("run")}>{busy==="run"?"Đang phân tích…":"Tạo đề xuất ngay"}</button></div></div>
   <div className="ap30-kpis"><div><small>Lịch tự động</small><strong>{data?.policy.enabled?data.cronConfigured?data.scheduleReady?"Đã cài lịch 5 phút":"Cần cài lịch 5 phút":"Thiếu khóa lịch":data?"Tạm dừng":"—"}</strong><span>{lastCron?"Tự chạy "+fmt(lastCron.started_at):"Kiểm tra thay đổi mỗi 5 phút"}</span></div><div><small>Kế hoạch 30 ngày có giá</small><strong>{run?valid.length+"/"+(PRICE_ROOMS.length*HORIZON):"—"}</strong><span>{host?host+" ô 2PN/3PN chỉ lập giá":"Chỉ đề xuất, chưa đăng bán"}</span></div><div><small>Tra thị trường AI</small><strong>{data?.policy.market?"1 lần/ngày":"Tắt"}</strong><span>Dùng chung hai chi nhánh · có phí API</span></div><div><small>Lần chạy gần nhất</small><strong>{lastStatus}</strong><span>{last?fmt(last.started_at):"Chưa có nhật ký"}</span></div></div>
-  {branch==="refined"&&data?.policy.autoSend&&<div className="p26-message p26-warn">Tự gửi: {autoStatus||"Chờ kế hoạch mới đủ điều kiện."} · Giữ trang Giá OTA Refined mở.</div>}
+  {data?.policy.autoSend&&<div className="p26-message p26-warn">Tự gửi: {autoStatus||"Chờ kế hoạch mới đủ điều kiện."} · Giữ trang Giá OTA của chi nhánh mở.</div>}
   {error&&<div role="alert" className="p26-message p26-warn">{error}</div>}{notice&&<div role="status" className="p26-message p26-success">{notice}</div>}
   <div className="ap30-settings"><div className="ap30-settinghead"><div><h3>Quy tắc vận hành</h3><p>Giới hạn tính trên giá tham chiếu gốc, không giảm cộng dồn mỗi lần chạy.</p></div><button onClick={()=>setExpanded(v=>!v)}>{expanded?"Thu gọn":"Cấu hình"}</button></div>
    {expanded&&<><div className="ap30-form">
-    <label className="ap30-switch"><input type="checkbox" checked={policy.enabled} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,enabled:e.target.checked})}/><span><b>Tự cập nhật kế hoạch giá</b><small>Kiểm tra đơn/đổi lịch mỗi 5 phút, không cần mở REM. Chỉ gửi nếu bật chế độ tự gửi Refined.</small></span></label>
+    <label className="ap30-switch"><input type="checkbox" checked={policy.enabled} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,enabled:e.target.checked})}/><span><b>Tự cập nhật kế hoạch giá</b><small>Kiểm tra đơn/đổi lịch mỗi 5 phút, không cần mở REM. Chỉ gửi nếu bật chế độ tự gửi của chi nhánh.</small></span></label>
     <label className="ap30-switch"><input type="checkbox" checked={policy.market} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,market:e.target.checked})}/><span><b>Tự tra giá thị trường bằng AI</b><small>1 lần/ngày toàn hệ thống, tìm giá có nguồn trong 30 ngày, không bịa giá.</small></span></label>
-    {branch==="refined"&&<label className="ap30-switch"><input type="checkbox" checked={!!policy.autoSend} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,autoSend:e.target.checked})}/><span><b>Tự gửi giá Refined qua Chrome</b><small>Chỉ ô có giá sàn, tham chiếu nội bộ, tồn Noburi còn và mức thay đổi trong giới hạn. Giữ màn hình này mở và bật tự gửi trong tiện ích.</small></span></label>}
-    {branch==="refined"&&<label className="ap30-switch"><input type="checkbox" checked={!!policy.sellout} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,sellout:e.target.checked})}/><span><b>Auto Sell-Out · xả phòng hôm nay</b><small>10h–22h, giảm dần từ mốc ổn định, theo công suất; giữ giá sàn và giới hạn giảm bên dưới. Không mở bán.</small></span></label>}
+    {<label className="ap30-switch"><input type="checkbox" checked={!!policy.autoSend} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,autoSend:e.target.checked})}/><span><b>Tự gửi giá chi nhánh qua Chrome</b><small>Chỉ ô có giá sàn, tham chiếu nội bộ, tồn Noburi còn và mức thay đổi trong giới hạn. Giữ màn hình này mở và bật tự gửi trong tiện ích.</small></span></label>}
+    {<label className="ap30-switch"><input type="checkbox" checked={!!policy.sellout} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,sellout:e.target.checked})}/><span><b>Auto Sell-Out · xả phòng hôm nay</b><small>10h–22h, giảm dần từ mốc ổn định, theo công suất; giữ giá sàn và giới hạn giảm bên dưới. Không mở bán.</small></span></label>}
     <label className="p26-field">Giảm tối đa (%)<input type="number" min="0" max="30" value={policy.down} disabled={!!busy} onChange={e=>setPolicy({...policy,down:Math.max(0,Math.min(30,Math.trunc(+e.target.value)||0))})}/></label>
     <label className="p26-field">Tăng tối đa (%)<input type="number" min="0" max="30" value={policy.up} disabled={!!busy} onChange={e=>setPolicy({...policy,up:Math.max(0,Math.min(30,Math.trunc(+e.target.value)||0))})}/></label>
-   </div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá tham chiếu dự phòng (khách thấy / đêm)</h3><p>Khi thiếu dữ liệu, lần tạo đề xuất sẽ lưu một lần giá trung vị theo hạng từ bản nháp hiện có nếu chưa đặt. Không lấy giá đề xuất mới làm giá gốc.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Tham chiếu {label(r)} (₫)<input type="text" inputMode="numeric" placeholder={draftRefs[r]?"Bản nháp: "+draftRefs[r]?.toLocaleString("vi-VN"):"Tự dùng đơn PMS"} value={policy.references[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),references={...policy.references};if(n)references[r]=n;else delete references[r];setPolicy({...policy,references})}}/></label>)}</div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá sàn</h3><p>Giới hạn giảm giá khi có số tiền tham chiếu.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Giá sàn {label(r)} (₫)<input type="text" inputMode="numeric" placeholder="Chưa đặt" value={policy.floors[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),floors={...policy.floors};if(n)floors[r]=n;else delete floors[r];setPolicy({...policy,floors})}}/></label>)}</div><div className="p26-bulkfoot"><span>Giá sàn tùy chọn cho đề xuất. Tự gửi bỏ qua hạng chưa có giá sàn và ô hết tồn hoặc đóng bán.</span><button className="p26-primary" disabled={!data||!!busy||!dirty||!validatePolicy(policy)} onClick={()=>submit("save")}>{busy==="save"?"Đang lưu…":"Lưu cấu hình"}</button></div></>}
+   </div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá tham chiếu dự phòng (khách thấy / đêm)</h3><p>Khi thiếu dữ liệu, lần tạo đề xuất sẽ lưu một lần giá trung vị theo hạng từ bản nháp hiện có nếu chưa đặt. Không lấy giá đề xuất mới làm giá gốc.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Tham chiếu {label(r)} (₫)<input type="text" inputMode="numeric" placeholder={draftRefs[r]?"Bản nháp: "+draftRefs[r]?.toLocaleString("vi-VN"):"Tự dùng đơn PMS"} value={policy.references[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),references={...policy.references};if(n)references[r]=n;else delete references[r];setPolicy({...policy,references})}}/></label>)}</div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá sàn Public (giá khách Expedia / đêm)</h3><p>Nhập riêng từng hạng. Không tự gửi khi chưa có sàn.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Giá sàn {label(r)} (₫)<input type="text" inputMode="numeric" placeholder="Chưa đặt" value={policy.floors[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),floors={...policy.floors};if(n)floors[r]=n;else delete floors[r];setPolicy({...policy,floors})}}/></label>)}</div><div className="p26-bulkfoot"><span>Giá sàn tùy chọn cho đề xuất. Tự gửi bỏ qua hạng chưa có giá sàn và ô hết tồn hoặc đóng bán.</span><button className="p26-primary" disabled={!data||!!busy||!dirty||!validatePolicy(policy)} onClick={()=>submit("save")}>{busy==="save"?"Đang lưu…":"Lưu cấu hình"}</button></div></>}
   </div>
   {run?<><div className="ap30-settinghead"><div><h3>Kế hoạch giá tự động · 30 ngày</h3><p>{fmt(run.started_at)} · {run.market?.status||"Dùng giá PMS và tham chiếu; không tra web."}</p></div><button className="p26-primary" disabled={!safe.length||!!busy} onClick={()=>{onApply(safe)}}>Chép {safe.length} giá vào bản nháp</button></div>
    {partial&&<div className="p26-message p26-warn">Kết quả cũ chưa đủ 30 ngày. Tạo đề xuất ngay hoặc đợi lịch tự động làm mới.</div>}

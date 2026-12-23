@@ -131,7 +131,7 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     if(quote&&quote.price>base*1.1)pct+=5;
     boost=pickupPoints(bookingPulse(b,branch,room,date,now),i,ratio);
     if(boost&&p.floors[room]&&basis!=="AI tìm giá công khai"){const prior=Math.max(-p.down,Math.min(p.up,pct));pct=Math.min(p.up,prior+boost);boost=pct-prior}else boost=0;
-    const rescue=branch==="refined"&&p.sellout&&i===0&&p.floors[room]&&basis!=="AI tìm giá công khai"&&ratio!==null?selloutStage(now,ratio):0;
+    const rescue=p.sellout&&i===0&&p.floors[room]&&basis!=="AI tìm giá công khai"&&ratio!==null?selloutStage(now,ratio):0;
     if(rescue)pct=Math.min(pct,-rescue);
     pct=Math.max(-p.down,Math.min(p.up,pct));
     price=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);

@@ -70,7 +70,7 @@ async function heartbeat(db:DB,source:Source,expected:boolean,health:boolean){
  if(old?.offline&&health&&expected)await enqueue(db,source,"recovered",old.seen_at,"Kết nối giám sát hoạt động trở lại.");
 }
 async function monitor(db:DB){
- const {data:rows,error}=await db.from(stateTable).select("*").in("source",["refined","benthanh","hikari"]);check(error);
+ const {data:rows,error}=await db.from(stateTable).select("*").in("source",["refined","benthanh","hikari","rem"]);check(error);
  for(const row of rows||[]){
   if(!sourceOK(row.source)||!row.expected||row.offline||Date.now()-Date.parse(row.seen_at)<15*60000)continue;
   const {data:changed,error:e}=await db.from(stateTable).update({offline:true}).eq("source",row.source).eq("seen_at",row.seen_at).eq("expected",true).eq("offline",false).select("source");check(e);
@@ -167,7 +167,7 @@ export async function POST(req:Request){
    await enqueue(db,"system","test",key,"Kiểm tra Telegram V6.1 · tin thử gửi riêng và nhóm (nếu cấu hình).");
    stage="telegram_flush";return json(await flush(db,hash(["system","test",key])));
   }
-  if(p.op!=="heartbeat"||!sourceOK(p.source)||!["refined","benthanh","hikari"].includes(p.source)||typeof p.expected!=="boolean"||typeof p.health!=="boolean")return json({error:"Dữ liệu."},400);
+  if(p.op!=="heartbeat"||!sourceOK(p.source)||!["refined","benthanh","hikari","rem"].includes(p.source)||typeof p.expected!=="boolean"||typeof p.health!=="boolean")return json({error:"Dữ liệu."},400);
   await heartbeat(db,p.source,p.expected,p.health);
   if(Array.isArray(p.events))for(const e of p.events.slice(-40)){
    if(!e||typeof e.id!=="string"||!/^[\w:-]{1,100}$/.test(e.id)||!["price","error","occupancy","ai"].includes(e.kind))continue;

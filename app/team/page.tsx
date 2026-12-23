@@ -481,22 +481,27 @@ export default function Team() {
   useEffect(()=>{
     if(!otaActor)return;
     let ended=false,running=false;
-    const enabled=()=>localStorage.getItem(autoKey(otaActor))==="1";
-    const describe=(s:string)=>{try{localStorage.setItem(autoStatus(otaActor),new Date().toLocaleString("vi-VN")+" · "+s)}catch{}};
+    const enabled=(branch:"rem"|"refined")=>localStorage.getItem(autoKey(otaActor,branch))==="1";
+    const describe=(branch:"rem"|"refined",s:string)=>{try{localStorage.setItem(autoStatus(otaActor,branch),new Date().toLocaleString("vi-VN")+" · "+s)}catch{}};
     const tick=async()=>{
       if(ended||running||lock.current)return;
-      try{if(!enabled())return}catch{return}
+      try{if(!enabled("rem")&&!enabled("refined"))return}catch{return}
       running=true;
       try{
-        const snapshot=await scanRefined(otaActor);
-        if(ended||!enabled()||lock.current)return;
+        for(const branch of ["rem","refined"] as const){
+        if(!enabled(branch)||ended||lock.current)continue;
+        try{
+        const snapshot=await scanRefined(otaActor,branch);
+        if(ended||!enabled(branch)||lock.current)return;
         const ping=await request({op:"ping"});
-        if(ended||!enabled()||ping.me.user_id!==otaActor||ping.me.role!=="admin"||!ping.me.enabled)return;
-        const result=await request({op:"refinedFullSync",rev:ping.rev,mode:"auto",snapshot});
-        describe("Đã cập nhật "+result.count+" lịch · "+result.review+" cần kiểm tra");
+        if(ended||!enabled(branch)||ping.me.user_id!==otaActor||ping.me.role!=="admin"||!ping.me.enabled)return;
+        const result=await request({op:branch==="rem"?"remFullSync":"refinedFullSync",rev:ping.rev,mode:"auto",snapshot});
+        describe(branch,"Đã cập nhật "+result.count+" lịch · "+result.review+" cần kiểm tra");
         // Other screens keep unsaved work; the built-in revision watcher shows changes.
         if(result.count&&!ended&&!lock.current&&document.querySelector(".tm.pmsShell.calendar")&&!document.querySelector(".shade,dialog[open],[role=dialog],.tm .veil")&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]"))void load();
-      }catch(e){if(!ended)describe(e instanceof Error?e.message:"Chưa đồng bộ được")}
+      }catch(e){if(!ended)describe(branch,e instanceof Error?e.message:"Chưa đồng bộ được")}
+        }
+      }catch{}
       finally{running=false}
     };
     const timer=setInterval(tick,300000);
@@ -765,7 +770,7 @@ export default function Team() {
             {admin&&<AutoRevenue actor={state.me.user_id} show={tab==="Giá OTA"}/>}
             {tab==="Giá OTA"&&admin&&<RatesHub actor={state.me.user_id} board={state.board} today={state.today} initialBranch={branchView==="refined"?"refined":"rem"}/>}
 
-            {tab === "Nhận đơn OTA" && admin && <ScheduleSync actor={state.me.user_id} board={state.board} today={state.today} disabled={busy||stale} send={send}/>}
+            {tab === "Nhận đơn OTA" && admin && <><ScheduleSync branch="rem" actor={state.me.user_id} board={state.board} today={state.today} disabled={busy||stale} send={send}/><ScheduleSync branch="refined" actor={state.me.user_id} board={state.board} today={state.today} disabled={busy||stale} send={send}/></>}
             {tab === "Nhận đơn OTA" && admin && <Inbox actor={state.me.user_id} orders={b.orders} today={state.today} disabled={busy||stale} send={send} calendar={()=>{setBranchView("refined");chooseTab("Lịch")}}/>}
             {tab === "Đối soát OTA" &&
               (admin || (me.role === "accountant" && can("approve"))) && (

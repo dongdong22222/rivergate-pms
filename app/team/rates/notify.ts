@@ -1,6 +1,6 @@
 "use client";
 import {db} from "../../Access";
-export type NotifySource="refined"|"benthanh"|"hikari";
+export type NotifySource="refined"|"benthanh"|"hikari"|"rem";
 export type NotifyEvent={id:string;kind:"price"|"error"|"occupancy"|"ai";count?:number;up?:number;down?:number;samples?:{room:string;date:string;old:number;rate:number}[]};
 export async function notify(source:NotifySource,expected:boolean,health:boolean,events:NotifyEvent[]=[]){
  try{

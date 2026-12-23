@@ -30,7 +30,7 @@ export function validateFeed52(x:unknown,now=Date.now()):Feed52|null{
    if(!obj(c)||!spec.some(r=>r.id===c.roomId)||!dateSet.has(c.date)||keys.has(c.roomId+"|"+c.date)||!nullable(c.base,100000000)||!nullable(c.available,10000)||!boolNull(c.stop)||typeof c.write!=="boolean")return null;
    const p=c.pms===null?null:readPms(c.pms);if(c.pms!==null&&!p)return null;
    keys.add(c.roomId+"|"+c.date);
-   cells.push({roomId:c.roomId,date:c.date,base:c.base,available:c.available,stop:c.stop,pms:branch==="benthanh"||branch==="hikari"?p:null,write:c.write});
+   cells.push({roomId:c.roomId,date:c.date,base:c.base,available:c.available,stop:c.stop,pms:branch==="benthanh"||branch==="hikari"||branch==="rem"?p:null,write:c.write});
   }
   return {branch:branch as PropertyKey,kind,at:x.at,today:x.today,cells};
  }

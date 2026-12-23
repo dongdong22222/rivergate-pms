@@ -140,7 +140,11 @@
     "channels": [
       "3e2e1ca6-a90b-47d9-ad7b-28ad1611d707",
       "c6ca6acd-23a0-422f-9fc0-65812ce79d94"
-    ]
+    ],
+    "channelTypes": {
+      "3e2e1ca6-a90b-47d9-ad7b-28ad1611d707": "BookingCom",
+      "c6ca6acd-23a0-422f-9fc0-65812ce79d94": "Expedia"
+    }
   },
   "vinhome": {
     "branch": "Vinhome Central Park",
@@ -370,9 +374,12 @@
         "name": "Bed/2 Bed Single (City View)",
         "base": "d1e32d97-8708-4db2-a94a-3633957b1ba7",
         "planIds": [
+          "04add434-13ec-43c9-86a6-55055c24f042",
           "1670504a-e1d5-444b-9d82-59be07e284d1",
+          "3aad4368-f3bd-412e-b5ab-b0595108be14",
           "3c5f2c74-6dae-4552-b112-945591dc5b1d",
-          "ab1dedf7-aa1d-45ca-9117-aede4fde54ff",
+          "3cbd2e69-26be-49ca-8409-f3dc77a48550",
+          "57808c80-c4ca-45b4-9b3b-193221c4dad9",
           "b1b497f3-37d0-408f-85a6-038da66b9052",
           "cfcba1cf-9940-485e-8f53-8a6299a57ac1",
           "d1e32d97-8708-4db2-a94a-3633957b1ba7"
@@ -389,6 +396,36 @@
             "isRedundantMirror": false
           },
           {
+            "id": "04add434-13ec-43c9-86a6-55055c24f042",
+            "currency": "VND",
+            "parentRatePlanId": "d1e32d97-8708-4db2-a94a-3633957b1ba7",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "3aad4368-f3bd-412e-b5ab-b0595108be14",
+            "currency": "VND",
+            "parentRatePlanId": "d1e32d97-8708-4db2-a94a-3633957b1ba7",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "3cbd2e69-26be-49ca-8409-f3dc77a48550",
+            "currency": "VND",
+            "parentRatePlanId": "d1e32d97-8708-4db2-a94a-3633957b1ba7",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
             "id": "cfcba1cf-9940-485e-8f53-8a6299a57ac1",
             "currency": "VND",
             "parentRatePlanId": "d1e32d97-8708-4db2-a94a-3633957b1ba7",
@@ -399,7 +436,7 @@
             "isRedundantMirror": false
           },
           {
-            "id": "ab1dedf7-aa1d-45ca-9117-aede4fde54ff",
+            "id": "57808c80-c4ca-45b4-9b3b-193221c4dad9",
             "currency": "VND",
             "parentRatePlanId": "d1e32d97-8708-4db2-a94a-3633957b1ba7",
             "channelId": "a650bf6e-c03d-4cca-b39e-6db2e513b911",
@@ -445,12 +482,14 @@
         "name": "Bed/2 Bed Single (No Window)",
         "base": "62671bc8-e62b-4571-bd1f-260410546747",
         "planIds": [
+          "2e9441fb-b087-41d9-8de0-4ff95d33c6ac",
           "3b0fc04f-7c8d-4d82-8245-ebd36706a804",
           "62671bc8-e62b-4571-bd1f-260410546747",
           "69a14cc5-3803-4415-9a37-fd54914b952f",
           "9135bf88-62e0-4c81-8b3a-71a069704056",
-          "b82ed6f1-72ce-4914-aaad-1fe9aefa921f",
-          "bbc0f2b3-d604-4454-94e3-5e4929bbb603"
+          "a498ce8a-7178-40bb-9b8c-d2260fc4ae5c",
+          "bbc0f2b3-d604-4454-94e3-5e4929bbb603",
+          "ff784ea3-9fb8-4b2f-922d-f590dd948ebf"
         ],
         "plans": [
           {
@@ -464,6 +503,26 @@
             "isRedundantMirror": false
           },
           {
+            "id": "2e9441fb-b087-41d9-8de0-4ff95d33c6ac",
+            "currency": "VND",
+            "parentRatePlanId": "62671bc8-e62b-4571-bd1f-260410546747",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "ff784ea3-9fb8-4b2f-922d-f590dd948ebf",
+            "currency": "VND",
+            "parentRatePlanId": "62671bc8-e62b-4571-bd1f-260410546747",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
             "id": "bbc0f2b3-d604-4454-94e3-5e4929bbb603",
             "currency": "VND",
             "parentRatePlanId": "62671bc8-e62b-4571-bd1f-260410546747",
@@ -474,7 +533,7 @@
             "isRedundantMirror": false
           },
           {
-            "id": "b82ed6f1-72ce-4914-aaad-1fe9aefa921f",
+            "id": "a498ce8a-7178-40bb-9b8c-d2260fc4ae5c",
             "currency": "VND",
             "parentRatePlanId": "62671bc8-e62b-4571-bd1f-260410546747",
             "channelId": "a650bf6e-c03d-4cca-b39e-6db2e513b911",
@@ -522,8 +581,8 @@
         "planIds": [
           "47905c82-b47b-4277-86c8-148c7a7c98c4",
           "a5ad8772-f84c-4e05-bfbe-3beaeb2af537",
-          "d0404772-494d-4de1-b7e5-7f7c779c3c80",
-          "df711599-96e0-4218-824c-4bcf252d1368"
+          "ccb18be0-6c33-480b-abcd-0e92e911ed97",
+          "d0404772-494d-4de1-b7e5-7f7c779c3c80"
         ],
         "plans": [
           {
@@ -547,7 +606,7 @@
             "isRedundantMirror": false
           },
           {
-            "id": "df711599-96e0-4218-824c-4bcf252d1368",
+            "id": "ccb18be0-6c33-480b-abcd-0e92e911ed97",
             "currency": "VND",
             "parentRatePlanId": "d0404772-494d-4de1-b7e5-7f7c779c3c80",
             "channelId": "a650bf6e-c03d-4cca-b39e-6db2e513b911",
@@ -573,9 +632,9 @@
         "name": "Bunk Bed B",
         "base": "60daced3-7b56-4ab0-8a3a-e8552fe85a7f",
         "planIds": [
+          "4df82ddd-b8ca-4330-badd-28694fde1052",
           "51b43158-1c09-4252-a06e-a8ad2128eaa8",
-          "60daced3-7b56-4ab0-8a3a-e8552fe85a7f",
-          "8d6a2c44-851f-4081-8883-d3325ad2c339"
+          "60daced3-7b56-4ab0-8a3a-e8552fe85a7f"
         ],
         "plans": [
           {
@@ -599,7 +658,7 @@
             "isRedundantMirror": false
           },
           {
-            "id": "8d6a2c44-851f-4081-8883-d3325ad2c339",
+            "id": "4df82ddd-b8ca-4330-badd-28694fde1052",
             "currency": "VND",
             "parentRatePlanId": "60daced3-7b56-4ab0-8a3a-e8552fe85a7f",
             "channelId": "a650bf6e-c03d-4cca-b39e-6db2e513b911",
@@ -617,12 +676,16 @@
         "planIds": [
           "02a709ae-5688-47d9-acd3-7b37a2937b28",
           "2053dd8a-0823-440b-b357-ad74f03a3691",
+          "241e0600-8ef4-427f-9b61-93d3ff65b8f7",
           "2c5e35a7-7560-4b3c-bb8a-b70b44e87501",
           "3d4a5799-5343-49f0-aee8-792c8463db8a",
+          "5d083ce6-fbf9-401e-81d6-1d66ccc82580",
           "7518ccc5-213e-45bd-91e3-eb8935be1408",
           "84c983ac-ec0a-4865-bd92-c4d0953469a0",
           "87014645-9125-46f5-a951-5e764421cfad",
-          "9bb0f8d6-27f2-4907-b70b-f7953951d820"
+          "9b38b682-59fc-4a24-8a91-bbb98ce0a75c",
+          "9bb0f8d6-27f2-4907-b70b-f7953951d820",
+          "d185a971-6f1f-45ea-8dda-a1da9e1c9214"
         ],
         "plans": [
           {
@@ -643,6 +706,46 @@
             "rawChannelId": null,
             "rateMode": "manual",
             "isVirtualChannelMirror": false,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "241e0600-8ef4-427f-9b61-93d3ff65b8f7",
+            "currency": "VND",
+            "parentRatePlanId": "02a709ae-5688-47d9-acd3-7b37a2937b28",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "5d083ce6-fbf9-401e-81d6-1d66ccc82580",
+            "currency": "VND",
+            "parentRatePlanId": "02a709ae-5688-47d9-acd3-7b37a2937b28",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "9b38b682-59fc-4a24-8a91-bbb98ce0a75c",
+            "currency": "VND",
+            "parentRatePlanId": "02a709ae-5688-47d9-acd3-7b37a2937b28",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "d185a971-6f1f-45ea-8dda-a1da9e1c9214",
+            "currency": "VND",
+            "parentRatePlanId": "02a709ae-5688-47d9-acd3-7b37a2937b28",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
             "isRedundantMirror": false
           },
           {
@@ -712,9 +815,12 @@
         "name": "Studio No Window",
         "base": "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
         "planIds": [
-          "34593c9e-9fbf-4f32-8115-65a28a982939",
+          "217667c6-4e6e-47dd-92a9-23ef78009e22",
           "3f21f595-820d-4aa8-b46a-65aee51f6f28",
-          "e8024c24-40a9-4e73-ac47-694a1dddbe9d"
+          "e0939dcf-14e4-4e94-87db-634aa614375f",
+          "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
+          "eba79fca-1f22-4819-b047-31ac2f173da5",
+          "f04d4bda-8f52-4b87-a8d0-8c33cfa23a04"
         ],
         "plans": [
           {
@@ -728,6 +834,36 @@
             "isRedundantMirror": false
           },
           {
+            "id": "e0939dcf-14e4-4e94-87db-634aa614375f",
+            "currency": "VND",
+            "parentRatePlanId": "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "eba79fca-1f22-4819-b047-31ac2f173da5",
+            "currency": "VND",
+            "parentRatePlanId": "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "f04d4bda-8f52-4b87-a8d0-8c33cfa23a04",
+            "currency": "VND",
+            "parentRatePlanId": "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
+            "channelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rawChannelId": "fb005fcc-f109-435d-ae50-9e9633d9cad4",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          },
+          {
             "id": "3f21f595-820d-4aa8-b46a-65aee51f6f28",
             "currency": "VND",
             "parentRatePlanId": "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
@@ -738,7 +874,7 @@
             "isRedundantMirror": false
           },
           {
-            "id": "34593c9e-9fbf-4f32-8115-65a28a982939",
+            "id": "217667c6-4e6e-47dd-92a9-23ef78009e22",
             "currency": "VND",
             "parentRatePlanId": "e8024c24-40a9-4e73-ac47-694a1dddbe9d",
             "channelId": "a650bf6e-c03d-4cca-b39e-6db2e513b911",
@@ -751,8 +887,158 @@
       }
     ],
     "channels": [
+      "fb005fcc-f109-435d-ae50-9e9633d9cad4",
       "ce34623b-f908-4418-b05a-69e24e990930",
+      "a650bf6e-c03d-4cca-b39e-6db2e513b911",
       "f2fd68f7-3e2c-4b68-9d18-9dd39cd68649"
-    ]
+    ],
+    "channelTypes": {
+      "fb005fcc-f109-435d-ae50-9e9633d9cad4": "Agoda",
+      "ce34623b-f908-4418-b05a-69e24e990930": "BookingCom",
+      "a650bf6e-c03d-4cca-b39e-6db2e513b911": "BookingCom",
+      "f2fd68f7-3e2c-4b68-9d18-9dd39cd68649": "Expedia"
+    }
+  },
+  "rem": {
+    "expedia": 0.6,
+    "booking": null,
+    "location": "RiverGate, Quận 4, TP.HCM",
+    "write": true,
+    "hostTransfer": false,
+    "branch": "REM Rivergate",
+    "propertyTitle": "REM Rivergate",
+    "propertyId": "3b345161-c4bb-4e50-9c80-e9f19c48bf13",
+    "rooms": [
+      {
+        "id": "0b0bf8d3-1a7d-4e92-9730-ef7f65ce022f",
+        "name": "2PN",
+        "base": "56f13b24-2f32-4ea6-8b84-192b95a43bf0",
+        "planIds": [
+          "363e0840-244e-4fca-ab1c-d5d94513ef3b",
+          "56f13b24-2f32-4ea6-8b84-192b95a43bf0"
+        ],
+        "plans": [
+          {
+            "id": "56f13b24-2f32-4ea6-8b84-192b95a43bf0",
+            "currency": "VND",
+            "parentRatePlanId": null,
+            "channelId": null,
+            "rawChannelId": null,
+            "rateMode": "manual",
+            "isVirtualChannelMirror": false,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "363e0840-244e-4fca-ab1c-d5d94513ef3b",
+            "currency": "VND",
+            "parentRatePlanId": "56f13b24-2f32-4ea6-8b84-192b95a43bf0",
+            "channelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rawChannelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          }
+        ]
+      },
+      {
+        "id": "beab4ca9-4387-4557-98a3-a9ec34edacfe",
+        "name": "3PN",
+        "base": "b6ec362b-2fd8-4ff5-87b2-1b3d2f718a0c",
+        "planIds": [
+          "3443124c-88eb-4dde-acc2-13e033a55855",
+          "b6ec362b-2fd8-4ff5-87b2-1b3d2f718a0c"
+        ],
+        "plans": [
+          {
+            "id": "b6ec362b-2fd8-4ff5-87b2-1b3d2f718a0c",
+            "currency": "VND",
+            "parentRatePlanId": null,
+            "channelId": null,
+            "rawChannelId": null,
+            "rateMode": "manual",
+            "isVirtualChannelMirror": false,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "3443124c-88eb-4dde-acc2-13e033a55855",
+            "currency": "VND",
+            "parentRatePlanId": "b6ec362b-2fd8-4ff5-87b2-1b3d2f718a0c",
+            "channelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rawChannelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          }
+        ]
+      },
+      {
+        "id": "aec127f6-e9b8-4dde-a327-0594b1d5b0e1",
+        "name": "Studio",
+        "base": "a0a601c1-b7f4-4f28-b0f8-05baf1c34bad",
+        "planIds": [
+          "45156de5-018b-4409-a213-6fd111c8f1b1",
+          "a0a601c1-b7f4-4f28-b0f8-05baf1c34bad"
+        ],
+        "plans": [
+          {
+            "id": "a0a601c1-b7f4-4f28-b0f8-05baf1c34bad",
+            "currency": "VND",
+            "parentRatePlanId": null,
+            "channelId": null,
+            "rawChannelId": null,
+            "rateMode": "manual",
+            "isVirtualChannelMirror": false,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "45156de5-018b-4409-a213-6fd111c8f1b1",
+            "currency": "VND",
+            "parentRatePlanId": "a0a601c1-b7f4-4f28-b0f8-05baf1c34bad",
+            "channelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rawChannelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          }
+        ]
+      },
+      {
+        "id": "628088d5-45d9-435d-a654-3478929493e1",
+        "name": "Studio Sofabed",
+        "base": "8380366e-c1aa-4558-a30d-43caf35a1248",
+        "planIds": [
+          "8380366e-c1aa-4558-a30d-43caf35a1248",
+          "ffba833e-2835-461b-a919-90566dff43b0"
+        ],
+        "plans": [
+          {
+            "id": "8380366e-c1aa-4558-a30d-43caf35a1248",
+            "currency": "VND",
+            "parentRatePlanId": null,
+            "channelId": null,
+            "rawChannelId": null,
+            "rateMode": "manual",
+            "isVirtualChannelMirror": false,
+            "isRedundantMirror": false
+          },
+          {
+            "id": "ffba833e-2835-461b-a919-90566dff43b0",
+            "currency": "VND",
+            "parentRatePlanId": "8380366e-c1aa-4558-a30d-43caf35a1248",
+            "channelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rawChannelId": "88f4efc7-4a4e-490c-8742-28a1891adf3b",
+            "rateMode": "derived",
+            "isVirtualChannelMirror": true,
+            "isRedundantMirror": false
+          }
+        ]
+      }
+    ],
+    "channels": [
+      "88f4efc7-4a4e-490c-8742-28a1891adf3b"
+    ],
+    "channelTypes": {
+      "88f4efc7-4a4e-490c-8742-28a1891adf3b": "Expedia"
+    }
   }
 }

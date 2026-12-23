@@ -40,7 +40,7 @@ export function validateMulti(input:unknown){
   if(stop!==null&&typeof stop!=="boolean")return null;
   const q=quotes.find(q=>q.roomId===room.id);
   const current=base===null?null:Math.round(base*prop.expedia),payoutBp=q?.payoutBp??EXPECTED_PAYOUT_BP;
-  cells.push({id,room:room.name,date:row.date,current,expectedReceipt:current===null?null:expectedNet(current,payoutBp),payoutBp,available,closed:stop,hostFloor:host?hostFloor(q):null,hostConfirmed:host&&validQuoteOn(q,row.date),pms:key==="benthanh"||key==="hikari"?readPms(row.pms):null});
+  cells.push({id,room:room.name,date:row.date,current,expectedReceipt:current===null?null:expectedNet(current,payoutBp),payoutBp,available,closed:stop,hostFloor:host?hostFloor(q):null,hostConfirmed:host&&validQuoteOn(q,row.date),pms:key==="benthanh"||key==="hikari"||key==="rem"?readPms(row.pms):null});
  }
  return {branch:key,from:x.from,to:x.to,cells,host,web:x.web===true};
 }

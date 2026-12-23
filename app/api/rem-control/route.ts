@@ -38,7 +38,7 @@ async function status(db:DB){
  const facilities=[
   {key:"rem",name:"REM Rivergate",host:false,board:true},
   {key:"refined",name:"Refined Saigon",host:false,board:true},
-  ...propertyKeys.map(k=>({key:k,name:properties[k].branch,host:isHost(k),board:false}))
+  ...propertyKeys.filter(k=>k!=="rem").map(k=>({key:k,name:properties[k].branch,host:isHost(k),board:false}))
  ];
  return {at:new Date().toISOString(),today,revision:pms.data?.rev??null,metrics,facilities,
   heartbeats:state.error?null:state.data,events:ev.error?null:ev.data,policies:policy.error?null:config,
@@ -97,7 +97,7 @@ export async function POST(req:Request){
 
   if(p.op==="intelligence"&&(p.branch==="rem"||p.branch==="refined")){
    const today=vnToday(),data=await snapshot(db);
-   const remote=p.branch==="refined"?await db.from(rev52Table).select("payload").eq("branch","refined").eq("kind","bookings").maybeSingle():null;
+   const remote=await db.from(rev52Table).select("payload").eq("branch",p.branch).eq("kind","bookings").maybeSingle();
    const source=remote?.data?.payload as Bookings52|undefined;
    return json({mode:"pms",revision:data.rev,at:new Date().toISOString(),...forecast(unpack(data.rows),p.branch,today,Date.now()),source:source?{at:source.at,seen:source.seen,uncertain:source.uncertain,excluded:source.excluded,historyStart:source.historyStart}:null});
   }
