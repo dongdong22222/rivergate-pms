@@ -1,0 +1,4 @@
+{
+  "benthanh": {"bookingFactor":0.531,"sleepGo":null,"agoda":null,"floors":{"Queen Studio":500000,"King Studio":600000}},
+  "hikari": {"bookingFactor":0.4778,"sleepGo":0.4778,"agoda":0.409,"floors":{"Bed/2 Bed Single (City View)":350000,"Bed/2 Bed Single (No Window)":300000,"Studio No Window":300000,"Standard Family":400000,"Bunk Bed A":180000,"Bunk Bed B":180000}}
+}

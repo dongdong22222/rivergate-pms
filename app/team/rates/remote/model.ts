@@ -9,7 +9,7 @@ export type RequestPayload={branch:RemoteBranch;from:string;to:string;rows:Remot
 export const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const max=(x:unknown,n:number):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0&&x<=n;
 const nullable=(x:unknown,n:number)=>x===null||max(x,n);
-const noteCodes=["approve","writeApprove","consent","actor","other","locked","branch","mapping","date","format","login","rate","network","busy","expired","changed","uncertain","host","wait","check","timeout","offline","invalid","closed"];
+const noteCodes=["approve","writeApprove","consent","actor","other","locked","branch","mapping","date","format","login","rate","network","busy","expired","changed","uncertain","host","price_floor","wait","check","timeout","offline","invalid","closed"];
 const hikari=new Set(["f1a0398c-dc29-49c0-b2d7-9c27e3a28a3e","1daa4633-8a11-4648-9f6b-a953003f571c","85ac252e-69d5-404c-9e20-09b1f59098e5","25f69667-f974-41f8-abd9-d4b2db841bbc"]);
 export function validateRequest(p:any,kind:"read"|"prepare",today=vnToday(),now=Date.now()):RequestPayload|null{
  if(!p||!keys.includes(p.branch))return null;
