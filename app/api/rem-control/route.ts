@@ -1,7 +1,7 @@
 import {createClient} from "@supabase/supabase-js";
 import {unpack} from "../../team/alerts/unpack";
 import {branchMetrics,previewGrid} from "../../team/control/model";
-import {defaults,validatePolicy,type Market} from "../../team/rates/autopilotModel";
+import {defaults,validatePolicy,selloutStage,type Market,type Run} from "../../team/rates/autopilotModel";
 import {vnToday} from "../../team/rates/priceModel";
 import {propertyKeys,properties} from "../../team/rates/multi/model";
 import {isHost} from "../../team/rates/multi/host";
@@ -61,6 +61,40 @@ export async function POST(req:Request){
   const member=await db.from("rvg_members").select("role,enabled").eq("user_id",user.id).maybeSingle();
   if(member.error||member.data?.role!=="admin"||!member.data.enabled)return json({error:"Chỉ Admin."},403);
   if(p.op==="status")return json(await status(db));
+  if(p.op==="manager"){
+   const today=vnToday(),now=Date.now();
+   const [config,run,live,ev,pms]=await Promise.all([
+    db.from(policies).select("config").eq("branch","refined").maybeSingle(),
+    db.from(runs).select("finished_at,proposals,policy").eq("branch","refined").eq("status","done").order("started_at",{ascending:false}).limit(1).maybeSingle(),
+    db.from(rev52Table).select("branch,kind,payload").eq("kind","calendar"),
+    db.from(events).select("source,created_at").eq("kind","price").order("created_at",{ascending:false}).limit(100),
+    snapshot(db)
+   ]);
+   if(config.error||run.error||live.error||ev.error)return json({error:"Chưa đọc đủ dữ liệu điều hành."},503);
+   const cfg=validatePolicy(config.data?.config)||defaults,prior=run.data as Pick<Run,"finished_at"|"proposals"|"policy">|null;
+   const fresh=!!prior?.finished_at&&now-Date.parse(prior.finished_at)<3600000;
+   const plan=fresh&&JSON.stringify(validatePolicy(prior?.policy))===JSON.stringify(cfg)?prior?.proposals||[]:[];
+   const verified=(branch:string)=>ev.data?.find(e=>e.source===branch)?.created_at??null;
+   const ref=previewGrid(unpack(pms.rows),"refined",today,cfg,null,now).filter(r=>r.date===today);
+   const branches:{branch:string;name:string;status:string;verified:string|null;rows:{room:string;free:number|null;unit:string;stage:number;price:number|null;action:string;note:string}[]}[]=[{branch:"refined",name:"Refined Saigon",status:cfg.enabled&&cfg.autoSend?(cfg.sellout?"Xả phòng bật trong cấu hình":"Autopilot bật; xả phòng tắt"):"Chưa bật tự gửi",verified:verified("refined"),rows:ref.map(r=>{
+    const free=r.capacity?Math.max(0,r.capacity-r.assigned-r.pending):null;
+    const q=plan.find(x=>x.room===r.room&&x.date===today);
+    const stage=cfg.sellout&&free&&cfg.floors[r.room]?Math.min(cfg.down,selloutStage(now,1-free/r.capacity)):0;
+    return {room:r.room,free,unit:"căn",stage,price:q?.price??null,action:free===null?"Xác minh tồn / Host":free===0?"Đủ sức chứa":stage?"Ưu tiên xả phòng":"Theo dõi nhu cầu",note:!cfg.floors[r.room]?"Thiếu sàn tự gửi":!q?"Chờ kế hoạch mới":"Còn kiểm tra tồn OTA và giới hạn khi ghi"};
+   })}];
+   for(const branch of propertyKeys){
+    const cal=live.data?.find(r=>r.branch===branch)?.payload as Calendar52|undefined;
+    const v=combine52(branch,today,cal??null,null,now),host=isHost(branch);
+    const rows=v.cells.filter(r=>r.date===today).map(r=>{
+     const free=v.live&&r.pms?r.pms.free:null;
+     const ok=!host&&r.write&&r.closed===false&&!!r.available&&free!==null&&free>0;
+     return {room:r.room,free,unit:r.unit,stage:ok?selloutStage(now,r.pms!.booked/r.pms!.total):0,price:v.live?r.price:null,action:host?"Chờ xác nhận Host":!v.live?"Đợi lịch mới":free===0?"Đủ sức chứa":ok?"Ưu tiên bán hôm nay":"Kiểm tra mapping / trạng thái",note:host?"Không tự ghi":ok?"Cần quyền và mốc giá trên VPS":"Không tự mở bán"};
+    });
+    branches.push({branch,name:properties[branch].branch,status:host?"Chỉ theo dõi":v.live?"Lịch PMS mới · kiểm tra quyền VPS":"Chờ đồng bộ",verified:verified(branch),rows});
+   }
+   return json({today,at:new Date(now).toISOString(),branches});
+  }
+
   if(p.op==="intelligence"&&(p.branch==="rem"||p.branch==="refined")){
    const today=vnToday(),data=await snapshot(db);
    const remote=p.branch==="refined"?await db.from(rev52Table).select("payload").eq("branch","refined").eq("kind","bookings").maybeSingle():null;

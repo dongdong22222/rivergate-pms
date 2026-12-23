@@ -48,7 +48,7 @@ async function dailyMarket(db:DB,today:string):Promise<Market>{
 }
 // Hash only config; the committed PMS revision and VN date detect booking changes and day rollover.
 function configHash(p:Policy){
- return createHash("sha256").update(JSON.stringify([PRICING_ENGINE,p.enabled,p.market,p.autoSend,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
+ return createHash("sha256").update(JSON.stringify([PRICING_ENGINE,p.enabled,p.market,p.autoSend,p.sellout,p.down,p.up,PRICE_ROOMS.map(r=>p.floors[r]??null),PRICE_ROOMS.map(r=>p.references[r]??null)])).digest("hex");
 }
 type Candidate={branch:Branch;policy:Policy};
 async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){
@@ -66,7 +66,7 @@ async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){
    const mark=last?.policy?._ap31;
    // 5-minute polling reacts to any PMS commit; unchanged data gets a periodic refresh every 30 minutes.
    const age=last?now.getTime()-Date.parse(last.finished_at||last.started_at):Infinity;
-   return !mark||mark.rev!==rev||mark.day!==today||mark.config!==configHash(b.policy)||age>=30*60000;
+   return !mark||mark.rev!==rev||mark.day!==today||mark.config!==configHash(b.policy)||(b.policy.sellout&&Math.floor(Date.parse(last?.finished_at||last?.started_at||"1970-01-01")/3600000)!==Math.floor(now.getTime()/3600000))||age>=30*60000;
   }));
   due=branches.filter((_,i)=>checks[i]);
  }
@@ -85,7 +85,7 @@ async function run(db:DB,branches:Candidate[],mode:"manual"|"cron"){
   const board=unpack(data.rows),rev=String(data.rev);
   const market=claimed.some(x=>x.policy.market)?await dailyMarket(db,today):null;
   for(const b of claimed){
-   const m=b.policy.market?market:null,proposals=generate(board,b.branch,today,b.policy,m);
+   const m=b.policy.market?market:null,proposals=generate(board,b.branch,today,b.policy,m,now.getTime());
    const count=proposals.filter(p=>p.price!==null).length;
    const {error:write}=await db.from(runs).update({status:"done",finished_at:new Date().toISOString(),message:count+" / "+proposals.length+" ô có giá · 30 ngày · chưa gửi OTA.",proposals,market:m,policy:{...b.policy,_ap31:{engine:PRICING_ENGINE,rev,day:today,config:configHash(b.policy)}}}).eq("id",b.id);
    dbCheck(write);

@@ -6,7 +6,7 @@ import {notify,testNotify,type NotifyEvent} from "../notify";
 import {aiBatches} from "./aiBatch";
 import {dateRange,type Snapshot,type PropertyKey,type AiReply} from "./model";
 type AutoBranch={pmsAt?:number;events?:NotifyEvent[];at:number;message:string;slot:string;aiAt:number;coverage:number;count:number;sent:number;proposals:{room:string;date:string;price:number}[]};
-type AutoStatus={on:boolean;write:boolean;writeHikari?:boolean;branches:Record<string,AutoBranch>};
+type AutoStatus={sellout?:boolean;on:boolean;write:boolean;writeHikari?:boolean;branches:Record<string,AutoBranch>};
 type Reply={feed?:{branch:string;kind:string;at:number;today:string}[];note?:string;auto?:AutoStatus;autoClaim?:{token:string;snapshot:Snapshot}};
 function ask(actor:string,cmd:string,extra:object={}):Promise<Reply>{
  return new Promise((resolve,reject)=>{
@@ -87,7 +87,8 @@ export default function AutoRevenue({actor,show}:{actor:string;show:boolean}){
  },[actor]);
  if(!show)return null;
  return <section style={{margin:"12px",padding:"14px",background:"#eff7f4",border:"1px solid #c4dad4",borderRadius:"10px",color:"#174942"}}>
- <b>Revenue Autopilot · V5.2</b><p>{status?.on?((status.write||status.writeHikari)?"Tự gửi có giới hạn: "+[status.write?"Bến Thành":"",status.writeHikari?"Hikari":""].filter(Boolean).join(" · "):"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V5.2 để bật."}</p>
+ <b>Revenue Autopilot · V6.0</b><p>{status?.on?((status.write||status.writeHikari)?"Tự gửi có giới hạn: "+[status.write?"Bến Thành":"",status.writeHikari?"Hikari":""].filter(Boolean).join(" · "):"Đang theo dõi · chỉ lập đề xuất"):"Chưa bật theo dõi. Mở tiện ích REM V5.2 để bật."}</p>
+ <p>Auto Sell-Out: {status?.sellout===undefined?"Cần tiện ích 1.5.0 để xác nhận":status.sellout?"Bật tại Chrome này":"Tắt"} · chỉ hôm nay, giữ giá sàn.</p>
  <div><button type="button" onClick={async()=>{N("Đang kiểm tra…");N(await testNotify())}}>Gửi thử Telegram</button> <small role="status">{notifyStatus}</small></div>
  <small role="status">{syncStatus} · Không tốn token AI.</small><br/><small>Kiểm tra lịch 5 phút khi Chrome hoạt động. AI 08h và 17h khi REM còn đăng nhập/mở; Hikari tối đa 90 ô/đợt (15 ngày), tự gửi 4 hạng đã map nếu bật riêng; tối đa 60 ô. Không tự mở bán hay thay đổi tồn.</small>
  {status?.on&&Object.entries(status.branches).map(([k,b])=><details key={k} style={{marginTop:"8px"}}><summary>{k==="hikari"?"Hikari":"Bến Thành"} · {b.message} · PMS {b.coverage}/{b.count}</summary><p>Kiểm tra: {b.at?new Date(b.at).toLocaleString("vi-VN"):"—"} · AI: {b.aiAt?new Date(b.aiAt).toLocaleString("vi-VN"):"—"}</p>{b.proposals?.length>0&&<div style={{maxHeight:"200px",overflow:"auto"}}>{b.proposals.map(p=><div key={p.room+"|"+p.date}>{p.date} · {p.room} · {p.price.toLocaleString("vi-VN")} đ</div>)}</div>}</details>)}

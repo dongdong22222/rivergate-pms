@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import type {branchMetrics,previewGrid} from "./model";
 import {controlRequest,encryptedBackup,downloadBackup} from "./client";
 import "./control.css";
+import HotelManager from "./HotelManager";
 import RevenueIntelligence from "./RevenueIntelligence";
 type Heart={source:string;seen_at:string;expected:boolean;offline:boolean;health:boolean};
 type EventRow={source:string;kind:string;message:string;created_at:string;delivery:string};
@@ -24,7 +25,7 @@ function hbState(h:Heart|undefined,at:string){if(!h)return ["Chưa có tín hi�
  if(h.offline||Date.parse(at)-Date.parse(h.seen_at)>15*60000)return ["Mất tín hiệu","bad"] as const;
  return h.health?["Có tín hiệu","good"] as const:["Đọc chưa khỏe","warn"] as const;}
 export default function ControlCenter({go}:{go:(tab:string)=>void}){
- const [data,S]=useState<Status|null>(null),[err,E]=useState(""),[busy,B]=useState(true),[section,C]=useState("overview"),[filter,F]=useState("all");
+ const [data,S]=useState<Status|null>(null),[err,E]=useState(""),[busy,B]=useState(true),[section,C]=useState("manager"),[filter,F]=useState("all");
  const [branch,BR]=useState<"rem"|"refined">("refined"),[preview,PV]=useState<Preview|null>(null),[room,RO]=useState("all"),[pvBusy,PB]=useState(false),[pvError,PE]=useState("");
  const [topic,Q]=useState("health"),[answer,AN]=useState(""),[askBusy,AB]=useState(false),[askError,AE]=useState("");
  const [password,P]=useState(""),[password2,P2]=useState(""),[backupBusy,BB]=useState(false),[backupMessage,BM]=useState("");
@@ -64,13 +65,14 @@ export default function ControlCenter({go}:{go:(tab:string)=>void}){
   }catch(e){BM(e instanceof Error?e.message:"Sao lưu chưa hoàn thành.")}
   finally{BB(false)}
  }
- const menu=[["overview","Giám sát"],["revenue","Doanh thu"],["pricing","Phân tích giá"],["intelligence","AI Revenue nâng cao"],["logs","Nhật ký"],["assistant","Trợ lý"],["backup","Sao lưu"]];
+ const menu=[["manager","AI Điều hành"],["overview","Giám sát"],["revenue","Doanh thu"],["pricing","Phân tích giá"],["intelligence","AI Revenue nâng cao"],["logs","Nhật ký"],["assistant","Trợ lý"],["backup","Sao lưu"]];
  const current=data?.metrics,events=data?.events||[];
  return <section className="c50">
-  <div className="c50header"><div><h2>Trung tâm điều hành</h2><p>REM V5.2 · Trung tâm không trực tiếp ghi giá</p></div><button className="c50primary" disabled={busy} onClick={()=>void refresh()}>{busy?"Đang đồng bộ…":"↻ Làm mới"}</button></div>
+  <div className="c50header"><div><h2>Trung tâm điều hành</h2><p>REM V6.0 · Trung tâm không trực tiếp ghi giá</p></div><button className="c50primary" disabled={busy} onClick={()=>void refresh()}>{busy?"Đang đồng bộ…":"↻ Làm mới"}</button></div>
   <div className="c50meta"><span>Đọc lúc: {date(data?.at)} (giờ VN)</span><span>PMS bản {data?.revision??"—"}</span>{err?<Badge tone="bad">Mất kết nối / dữ liệu cũ</Badge>:data?.warnings.length?<Badge tone="warn">Có dữ liệu thiếu</Badge>:data?<Badge tone="good">Máy chủ trả dữ liệu</Badge>:<Badge>Đang chờ</Badge>}</div>
   {err&&<p className="c50alert" role="alert">{err} · Tự kiểm tra lại khi có mạng; không ghi hay gửi lại giá.</p>}
   <div className="c50tabs" aria-label="Trung tâm điều hành">{menu.map(([k,t])=><button key={k} aria-pressed={section===k} onClick={()=>C(k)}>{t}</button>)}</div>
+  {section==="manager"&&<HotelManager go={go}/>}
   {section==="overview"&&<>
    <div className="c50metrics">
     <Card label="Xác minh giá hôm nay" value={num(data?.counts.price)} sub="Sự kiện Noburi, không phải số ô giá"/>

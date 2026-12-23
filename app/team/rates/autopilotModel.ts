@@ -5,7 +5,7 @@ import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,w
 import {seasonFor,seasonalPoints,type Season} from "./season";
 import {bookingPulse,pickupPoints} from "./intelligence";
 export const HORIZON=30;
-export const PRICING_ENGINE="V51";
+export const PRICING_ENGINE="V60";
 export const largeRoom=(r:PriceRoom)=>r==="2PN"||r==="3PN";
 // Rate-only large-room planning is distinct from sellable inventory.
 export function priceDraftEligible(room:PriceRoom,demand:Demand):boolean{
@@ -15,8 +15,8 @@ export function unknownStockLabel(branch:Branch,room:PriceRoom){
  return branch==="refined"&&largeRoom(room)?"Host / chưa rõ tồn":"Chưa có tồn nội bộ";
 }
 export type References=Partial<Record<PriceRoom,number>>;
-export type Policy={enabled:boolean;market:boolean;autoSend?:boolean;down:number;up:number;floors:References;references:References};
-export const defaults:Policy={enabled:false,market:false,autoSend:false,down:15,up:15,floors:{},references:{}};
+export type Policy={enabled:boolean;market:boolean;autoSend?:boolean;sellout?:boolean;down:number;up:number;floors:References;references:References};
+export const defaults:Policy={enabled:false,market:false,autoSend:false,sellout:false,down:15,up:15,floors:{},references:{}};
 export type Quote={room:PriceRoom;date:string;price:number;url:string;listing:string};
 export type MarketEvent={name:string;from:string;to:string;url:string};
 export type Market={status:string;quotes:Quote[];events?:MarketEvent[]};
@@ -48,12 +48,12 @@ export function draftReferences(draft:Drafts,branch:Branch,today:string):Referen
 export function validatePolicy(v:unknown):Policy|null{
  if(!v||typeof v!=="object")return null;
  const x=v as Policy;
- if(typeof x.enabled!=="boolean"||typeof x.market!=="boolean"||(x.autoSend!==undefined&&typeof x.autoSend!=="boolean")||!Number.isInteger(x.down)||x.down<0||x.down>30||!Number.isInteger(x.up)||x.up<0||x.up>30||!x.floors||typeof x.floors!=="object"||Array.isArray(x.floors))return null;
+ if(typeof x.enabled!=="boolean"||typeof x.market!=="boolean"||(x.autoSend!==undefined&&typeof x.autoSend!=="boolean")||(x.sellout!==undefined&&typeof x.sellout!=="boolean")||!Number.isInteger(x.down)||x.down<0||x.down>30||!Number.isInteger(x.up)||x.up<0||x.up>30||!x.floors||typeof x.floors!=="object"||Array.isArray(x.floors))return null;
  const floors:Policy["floors"]={};
  for(const [r,n] of Object.entries(x.floors)){if(!PRICE_ROOMS.includes(r as PriceRoom)||!amountOK(n))return null;floors[r as PriceRoom]=n}
  const references=x.references===undefined?{}:validateReferences(x.references);
  if(!references)return null;
- return {enabled:x.enabled,market:x.market,autoSend:x.autoSend===true,down:x.down,up:x.up,floors,references};
+ return {enabled:x.enabled,market:x.market,autoSend:x.autoSend===true,sellout:x.sellout===true,down:x.down,up:x.up,floors,references};
 }
 export function occupancy(b:Board,branch:Branch,r:PriceRoom,d:string):Demand{
  const ids=new Set(b.rooms.filter(u=>u.active&&!u.maintenance&&u.kind==="internal"&&u.type===r&&roomBranch(u)===branch).map(u=>u.id));
@@ -96,6 +96,12 @@ export function bookingReference(b:Board,branch:Branch,r:PriceRoom,today:string)
  }
  return {count:values.length,median:median(values)};
 }
+// Local Vietnam time; stable reference, never compound cuts on the last written price.
+export function selloutStage(now:number,ratio:number){
+ const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",hourCycle:"h23"}).format(now));
+ const step=hour>=22?40:hour>=20?35:hour>=18?25:hour>=15?20:hour>=12?15:hour>=10?10:0;
+ return ratio>=1?0:ratio>=.85?Math.floor(step/2):step;
+}
 export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Market|null,now=Date.now()):Proposal[]{
  return PRICE_ROOMS.flatMap(room=>{
   const h=historical(b,branch,room,today), bookedRef=bookingReference(b,branch,room,today), ref=p.references?.[room]??null;
@@ -125,10 +131,13 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     if(quote&&quote.price>base*1.1)pct+=5;
     boost=pickupPoints(bookingPulse(b,branch,room,date,now),i,ratio);
     if(boost&&p.floors[room]&&basis!=="AI tìm giá công khai"){const prior=Math.max(-p.down,Math.min(p.up,pct));pct=Math.min(p.up,prior+boost);boost=pct-prior}else boost=0;
+    const rescue=branch==="refined"&&p.sellout&&i===0&&p.floors[room]&&basis!=="AI tìm giá công khai"&&ratio!==null?selloutStage(now,ratio):0;
+    if(rescue)pct=Math.min(pct,-rescue);
     pct=Math.max(-p.down,Math.min(p.up,pct));
     price=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);
     if(price!==null&&!fromEntry(branch,branch==="refined"?"expedia":"planned",price))price=null;
     reason=price===null?"Giá sàn hoặc quy đổi vượt giới hạn; bỏ qua.":pct<0?"Còn căn, ưu tiên tăng khả năng đặt.":pct>0?"Nhu cầu/giá tham chiếu cao hơn, giữ biên doanh thu.":i>7?"Còn xa ngày đến, giữ mức tham chiếu.":"Giữ mức tham chiếu.";
+    if(rescue&&price!==null)reason+=" Auto Sell-Out hôm nay: mục tiêu giảm "+Math.min(p.down,rescue)+"% từ mốc, có giá sàn." ;
    }
    // Unknown availability: provide a price-only 2PN/3PN plan, not a sellable quantity.
    // No reductions based on unknown occupancy; retain the stable source anchor.
