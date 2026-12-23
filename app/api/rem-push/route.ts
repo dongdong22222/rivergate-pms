@@ -1,4 +1,4 @@
-import {createClient} from "@supabase/supabase-js";
+﻿import {createClient} from "@supabase/supabase-js";
 import {createHash,timingSafeEqual} from "node:crypto";
 export const maxDuration=60;
 type Subscription={endpoint:string;keys:{p256dh:string;auth:string}};
@@ -99,7 +99,7 @@ export async function POST(req:Request){
   if(!p||typeof p!=="object")return json({error:"Dữ liệu không hợp lệ."},400);
   const db=connect(),vapid=config();
   if(p.op==="cron"){
-   const a=process.env.REM_AUTOPILOT_SECRET||"",b=req.headers.get("x-rem-autopilot")||"";
+   const a=process.env.REM_PUSH_CRON_SECRET||"",b=req.headers.get("x-rem-autopilot")||"";
    if(a.length<32||Buffer.byteLength(a)!==Buffer.byteLength(b)||!timingSafeEqual(Buffer.from(a),Buffer.from(b)))return json({error:"Không có quyền."},401);
    if(!vapid)return json({error:"Thiếu cấu hình Web Push."},503);
    return json(await tick(db,vapid));
