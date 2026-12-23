@@ -1,0 +1,99 @@
+import {createClient} from "@supabase/supabase-js";
+import {unpack} from "../../team/alerts/unpack";
+import {branchMetrics,previewGrid} from "../../team/control/model";
+import {defaults,validatePolicy,type Market} from "../../team/rates/autopilotModel";
+import {vnToday} from "../../team/rates/priceModel";
+import {propertyKeys,properties} from "../../team/rates/multi/model";
+import {isHost} from "../../team/rates/multi/host";
+export const maxDuration=60;
+const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
+const connect=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+type DB=ReturnType<typeof connect>;
+const events="rem_notify_v46_event",states="rem_notify_v46_state",runs="rvg_price_autopilot_runs",policies="rvg_price_autopilot_policy";
+const eventKinds=["price","booking","occupancy","ai","error","offline","recovered","report"];
+async function snapshot(db:DB){
+ const r=await db.rpc("rvg_team_read");
+ if(r.error||!r.data||!Array.isArray(r.data.rows)||r.data.rev===undefined)throw Error("PMS");
+ return r.data;
+}
+async function status(db:DB){
+ const today=vnToday(), since=new Date(today+"T00:00:00+07:00").toISOString();
+ const [state,ev,policy,refined,rem,cron,push,delivery,pms,...counts]=await Promise.all([
+  db.from(states).select("source,seen_at,expected,offline,health").in("source",["refined","benthanh","hikari"]),
+  db.from(events).select("source,kind,message,created_at,delivery").in("kind",eventKinds).order("created_at",{ascending:false}).limit(40),
+  db.from(policies).select("branch,config,updated_at"),
+  db.from(runs).select("id,branch,trigger,started_at,finished_at,status,message").eq("branch","refined").order("started_at",{ascending:false}).limit(1).maybeSingle(),
+  db.from(runs).select("id,branch,trigger,started_at,finished_at,status,message").eq("branch","rem").order("started_at",{ascending:false}).limit(1).maybeSingle(),
+  db.rpc("rem_control_v50_jobs"),
+  db.from("rem_push_v48_device").select("id",{head:true,count:"exact"}).eq("active",true),
+  db.from("rem_push_v48_delivery").select("status,finished_at").order("created_at",{ascending:false}).limit(1).maybeSingle(),
+  snapshot(db).then(data=>({data,error:null})).catch(()=>({data:null,error:"PMS"})),
+  ...eventKinds.map(kind=>db.from(events).select("id",{head:true,count:"exact"}).eq("kind",kind).gte("created_at",since))
+ ]);
+ const metrics=pms.data?branchMetrics(unpack(pms.data.rows),today):null;
+ const config=Object.fromEntries((policy.data||[]).map(r=>[r.branch,{enabled:r.config?.enabled===true,autoSend:r.config?.autoSend===true,market:r.config?.market===true}]));
+ const facilities=[
+  {key:"rem",name:"REM Rivergate",host:false,board:true},
+  {key:"refined",name:"Refined Saigon",host:false,board:true},
+  ...propertyKeys.map(k=>({key:k,name:properties[k].branch,host:isHost(k),board:false}))
+ ];
+ return {at:new Date().toISOString(),today,revision:pms.data?.rev??null,metrics,facilities,
+  heartbeats:state.error?null:state.data,events:ev.error?null:ev.data,policies:policy.error?null:config,
+  runs:{rem:rem.error?null:rem.data,refined:refined.error?null:refined.data},jobs:cron.error?null:cron.data,
+  push:{configured:!!process.env.REM_PUSH_PUBLIC_KEY&&!!process.env.REM_PUSH_PRIVATE_KEY&&!!process.env.REM_PUSH_SUBJECT,devices:push.error?null:push.count,last:delivery.error?null:delivery.data},
+  telegram:{configured:!!process.env.REM_TELEGRAM_BOT_TOKEN&&!!process.env.REM_TELEGRAM_CHAT_ID,group:!!process.env.REM_TELEGRAM_GROUP_CHAT_ID},
+  counts:Object.fromEntries(eventKinds.map((k,i)=>[k,counts[i].error?null:counts[i].count])),
+  warnings:[state.error?"heartbeats":null,ev.error?"events":null,policy.error?"policies":null,refined.error||rem.error?"runs":null,cron.error?"jobs":null,push.error||delivery.error?"push":null,pms.error?"PMS":null].filter(Boolean)
+ };
+}
+export async function POST(req:Request){
+ try{
+  if(!process.env.NEXT_PUBLIC_SUPABASE_URL||!process.env.SUPABASE_SECRET_KEY)return json({error:"Thiếu Supabase."},503);
+  const raw=await req.text();if(raw.length>4000)return json({error:"Dữ liệu quá lớn."},413);
+  let p;try{p=JSON.parse(raw)}catch{return json({error:"JSON không hợp lệ."},400)}
+  if(!p||typeof p!=="object")return json({error:"Dữ liệu không hợp lệ."},400);
+  const auth=req.headers.get("authorization");if(!auth?.startsWith("Bearer "))return json({error:"Vui lòng đăng nhập."},401);
+  const db=connect(),u=await db.auth.getUser(auth.slice(7)),user=u.data.user;
+  if(u.error||!user)return json({error:"Phiên hết hạn."},401);
+  const member=await db.from("rvg_members").select("role,enabled").eq("user_id",user.id).maybeSingle();
+  if(member.error||member.data?.role!=="admin"||!member.data.enabled)return json({error:"Chỉ Admin."},403);
+  if(p.op==="status")return json(await status(db));
+  if(p.op==="preview"&&(p.branch==="rem"||p.branch==="refined")){
+   const today=vnToday(),data=await snapshot(db);
+   const [policy,market]=await Promise.all([db.from(policies).select("config").eq("branch",p.branch).maybeSingle(),db.from("rvg_price_autopilot_market").select("result").eq("day",today).maybeSingle()]);
+   if(policy.error)return json({error:"Không đọc được chính sách Autopilot."},503);
+   const cfg=policy.data?validatePolicy(policy.data.config):defaults;
+   if(!cfg)return json({error:"Chính sách hiện tại không hợp lệ."},409);
+   const cached=market.error?null:market.data?.result as Market|null;
+   const m=cfg.market&&cached&&Array.isArray(cached.quotes)?cached:null;
+   return json({branch:p.branch,today,revision:data.rev,market:m?.status||"Không có nguồn thị trường lưu hôm nay.",rows:previewGrid(unpack(data.rows),p.branch,today,cfg,m,Date.now()),mode:"dry-run"});
+  }
+  if(p.op==="ask"){
+   const topics={health:"Tình trạng hệ thống và bước kiểm tra ưu tiên?",revenue:"Tóm tắt Gross và công suất tháng đến hiện tại, lưu ý thiếu dữ liệu?",price:"Đánh giá tình trạng phân tích và xác minh giá; cần chú ý gì?",errors:"Cần kiểm tra lỗi và mất tín hiệu ở đâu?"} as const;
+   if(typeof p.topic!=="string"||!Object.hasOwn(topics,p.topic))return json({error:"Chọn câu hỏi có sẵn."},400);
+   const key=process.env.OPENAI_API_KEY;if(!key)return json({error:"Chưa có OPENAI_API_KEY."},503);
+   const current=await status(db);
+   const context={today:current.today,metrics:current.metrics,counts:current.counts,
+    heartbeats:current.heartbeats,policies:current.policies,
+    jobs:current.jobs,runs:Object.fromEntries(Object.entries(current.runs).map(([k,v])=>[k,v?{status:v.status,started_at:v.started_at,finished_at:v.finished_at}:null])),
+    push:current.push,telegram:current.telegram,warnings:current.warnings};
+   const q=await db.rpc("rvg_take_price_ai_quota",{p_day:current.today});
+   if(q.error||typeof q.data!=="number"||q.data<1)return json({error:"Chưa ghi nhận được lượt AI. Không gọi API."},503);
+   const r=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+    body:JSON.stringify({model:process.env.REM_AI_MODEL||"gpt-6.1-terra",store:false,max_output_tokens:900,instructions:"Trợ lý điều hành REM. Trả lời ngắn, tiếng Việt, chỉ dựa trên dữ liệu tổng hợp được cung cấp. Không suy ra giá public đã lên OTA, không giả định phần thiếu là 0, không kết luận VPS đang chạy chỉ từ cron hoặc dữ liệu cũ. Gross PMS không phải thực nhận. Lỗi trong ngày không nhất thiết còn tồn tại. Không đề xuất tự gửi lại giá chưa xác minh. Không thực hiện thao tác. Không bịa dữ liệu hoặc giá cạnh tranh.",input:JSON.stringify({question:topics[p.topic as keyof typeof topics],context})}),signal:AbortSignal.timeout(45000)});
+   if(!r.ok)return json({error:"AI chưa trả lời (HTTP "+r.status+"). Không tự gọi lại."},502);
+   const reply=await r.json();
+   const answer=(Array.isArray(reply.output)?reply.output:[]).flatMap((x:any)=>x?.type==="message"&&Array.isArray(x.content)?x.content:[]).filter((x:any)=>x?.type==="output_text"&&typeof x.text==="string").map((x:any)=>x.text).join("\n").slice(0,5000);
+   if(!answer)return json({error:"AI chưa trả lời đầy đủ."},502);
+   return json({answer,used:q.data,partial:reply.status!=="completed"});
+  }
+  if(p.op==="backup"){
+   // Read the committed PMS snapshot. No auth users, credentials, token, Vault or push endpoints.
+   const data=await snapshot(db);
+   const policy=await db.from(policies).select("branch,config,updated_at");
+   if(policy.error)return json({error:"Chưa sao lưu đầy đủ chính sách giá."},503);
+   return json({format:"REM-PMS-SNAPSHOT-50",createdAt:new Date().toISOString(),revision:data.rev,today:vnToday(),rows:data.rows,policy:policy.data||[]});
+  }
+  return json({error:"Thao tác không hợp lệ."},400);
+ }catch{return json({error:"Chưa đọc được trung tâm điều hành. Không thay đổi dữ liệu, giá hay tồn."},503)}
+}

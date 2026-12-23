@@ -1,6 +1,7 @@
 "use client";
 import {rememberedChoice,rememberChoice} from "./navigationMemory";
 import PushSettings,{stopPushOnLogout} from "./push/PushSettings";
+import ControlCenter from "./control/ControlCenter";
 import Inbox from "./noburi/Inbox";
 import PremiumNav from "./PremiumNav";
 import PremiumOverview from "./PremiumOverview";
@@ -229,6 +230,7 @@ function allowedTabs(me:Member):string[] {
     mayReport(me) && "Báo cáo",
     can("expenses") && "Căn hộ",
     can("expenses") && "Chi phí",
+    admin && "Trung tâm điều hành",
     admin && "Thông báo điện thoại",
     admin && "Nhân sự",
     can("audit") && "Nhật ký",
@@ -908,6 +910,7 @@ export default function Team() {
                 costs={tab === "Chi phí"}
               />
             )}
+            {tab === "Trung tâm điều hành" && admin && <ControlCenter go={chooseTab}/>}
             {tab === "Thông báo điện thoại" && admin && <PushSettings key={me.user_id}/>}
             {tab === "Nhật ký" && can("audit") && (
               <section className="box auditDesk">
