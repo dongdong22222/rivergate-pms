@@ -5,6 +5,8 @@ import {defaults,validatePolicy,type Market} from "../../team/rates/autopilotMod
 import {vnToday} from "../../team/rates/priceModel";
 import {propertyKeys,properties} from "../../team/rates/multi/model";
 import {isHost} from "../../team/rates/multi/host";
+import {forecast} from "../../team/rates/intelligence";
+import {historyTable,summarizeObservations,type Observation} from "../../team/control/multiHistory";
 export const maxDuration=60;
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const connect=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -58,6 +60,15 @@ export async function POST(req:Request){
   const member=await db.from("rvg_members").select("role,enabled").eq("user_id",user.id).maybeSingle();
   if(member.error||member.data?.role!=="admin"||!member.data.enabled)return json({error:"Chỉ Admin."},403);
   if(p.op==="status")return json(await status(db));
+  if(p.op==="intelligence"&&(p.branch==="rem"||p.branch==="refined")){
+   const today=vnToday(),data=await snapshot(db);
+   return json({mode:"pms",revision:data.rev,at:new Date().toISOString(),...forecast(unpack(data.rows),p.branch,today,Date.now())});
+  }
+  if(p.op==="intelligence"&&propertyKeys.includes(p.branch)){
+   const today=vnToday(), h=await db.from(historyTable).select("*").eq("branch",p.branch).gte("stay_day",today).order("observed_at",{ascending:false}).limit(1000);
+   if(h.error)return json({error:"Chưa đọc được lịch sử V5.1. Kiểm tra SQL cài đặt."},503);
+   return json({mode:"multi",branch:p.branch,today,at:new Date().toISOString(),rows:summarizeObservations(h.data as Observation[])});
+  }
   if(p.op==="preview"&&(p.branch==="rem"||p.branch==="refined")){
    const today=vnToday(),data=await snapshot(db);
    const [policy,market]=await Promise.all([db.from(policies).select("config").eq("branch",p.branch).maybeSingle(),db.from("rvg_price_autopilot_market").select("result").eq("day",today).maybeSingle()]);

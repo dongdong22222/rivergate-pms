@@ -3,8 +3,9 @@ import {orderBranch,roomBranch,type Branch} from "../branches";
 import {active,nights} from "../../schedule";
 import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,weekend,readKey,target,type Drafts,type PriceRoom,type Demand} from "./priceModel";
 import {seasonFor,seasonalPoints,type Season} from "./season";
+import {bookingPulse,pickupPoints} from "./intelligence";
 export const HORIZON=30;
-export const PRICING_ENGINE="V33A";
+export const PRICING_ENGINE="V51";
 export const largeRoom=(r:PriceRoom)=>r==="2PN"||r==="3PN";
 // Rate-only large-room planning is distinct from sellable inventory.
 export function priceDraftEligible(room:PriceRoom,demand:Demand):boolean{
@@ -95,7 +96,7 @@ export function bookingReference(b:Board,branch:Branch,r:PriceRoom,today:string)
  }
  return {count:values.length,median:median(values)};
 }
-export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Market|null):Proposal[]{
+export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Market|null,now=Date.now()):Proposal[]{
  return PRICE_ROOMS.flatMap(room=>{
   const h=historical(b,branch,room,today), bookedRef=bookingReference(b,branch,room,today), ref=p.references?.[room]??null;
   return Array.from({length:HORIZON},(_,i)=>{
@@ -106,7 +107,7 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
    const base=h.median??ref??bookedRef.median??quote?.price??null;
    const basis=h.median!==null?"Gross lịch sử ("+h.count+" đơn)":ref!==null?"Giá tham chiếu đã lưu":bookedRef.median!==null?"Gross đơn PMS ("+bookedRef.count+" đơn)":quote?"AI tìm giá công khai":"Thiếu dữ liệu";
    const sample=h.median!==null?h.count:ref!==null?0:bookedRef.count;
-   let pct=0,reason="",price:number|null=null;
+   let pct=0,reason="",price:number|null=null,boost=0;
    const booked=demand.assigned+demand.pending;
    const ratio=demand.capacity?booked/demand.capacity:null;
    if(!demand.capacity)reason=largeRoom(room)?unknownStockLabel(branch,room)+"; "+(base?"chỉ lập giá, cần xác minh tồn và chi phí trước khi bán.":"thiếu giá tham chiếu."):"Chưa có căn nội bộ; không lập giá bán.";
@@ -122,6 +123,8 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     if(event&&!season&&ratio!==null&&ratio>=.6)pct+=5;
     if(quote&&quotes.length>=2&&quote.price<base*.9)pct-=5;
     if(quote&&quote.price>base*1.1)pct+=5;
+    boost=pickupPoints(bookingPulse(b,branch,room,date,now),i,ratio);
+    if(boost&&p.floors[room]&&basis!=="AI tìm giá công khai"){const prior=Math.max(-p.down,Math.min(p.up,pct));pct=Math.min(p.up,prior+boost);boost=pct-prior}else boost=0;
     pct=Math.max(-p.down,Math.min(p.up,pct));
     price=suggestedAmount({id:priceKey(branch,room,date),room,date,price:base,demand,market:quote?.price??null,floor:p.floors[room]??null},pct,p.down,p.up);
     if(price!==null&&!fromEntry(branch,branch==="refined"?"expedia":"planned",price))price=null;
@@ -135,6 +138,7 @@ export function generate(b:Board,branch:Branch,today:string,p:Policy,market:Mark
     if(candidate!==null&&fromEntry(branch,branch==="refined"?"expedia":"planned",candidate))price=candidate;
     else reason+=" Giá sàn hoặc quy đổi vượt giới hạn.";
    }
+   if(boost&&price!==null)reason+=" Tín hiệu booking 24h: +"+boost+" điểm % từ mốc giá ổn định.";
    if(event&&price!==null)reason+=" Sự kiện có nguồn AI: "+event.name+".";
    if(season&&price!==null)reason+=" "+season.name+": tính thêm tín hiệu mùa vụ theo công suất.";
    if(price!==null&&sample>0&&sample<3)reason+=" Mẫu ít, chỉ tham khảo.";
