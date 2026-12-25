@@ -20,8 +20,9 @@ const specs=new Map(REFINED_ROOMS.map(r=>[normCode(r.code),r]));
 export function roomBranch(r:Unit|undefined):Branch{return r?.kind==="internal"&&specs.has(normCode(r.code))?"refined":"rem";}
 export const isBranch=(v:unknown):v is Branch=>v==="rem"||v==="refined";
 export function orderBranch(o:Order,rooms:Unit[]):Branch{
- if(o.noburi)return "refined";
+ // V6.5: new REM/Refined imports have an explicit owner. Legacy Noburi imports were Refined only.
  if(isBranch(o.branch))return o.branch;
+ if(o.noburi)return "refined";
  const assigned=o.stays.filter(s=>s.room).map(s=>rooms.find(r=>r.id===s.room)).filter(r=>r?.kind==="internal");
  return assigned.length>0&&assigned.every(r=>r&&roomBranch(r)==="refined")?"refined":"rem";
 }
