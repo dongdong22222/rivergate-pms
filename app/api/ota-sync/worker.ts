@@ -62,6 +62,7 @@ export function plan(
   orders: Order[],
   since: string | null,
   now: Date,
+  reserved=0,
 ) {
   const today = vnDay(now.toISOString()),
     live = since !== null,
@@ -126,7 +127,7 @@ export function plan(
     source.set(r.bookingKey, r);
   }
   const added = choices.length
-    ? makeOrders(batch.items, choices, orders, today)
+    ? makeOrders(batch.items, choices, orders, today,reserved)
     : [];
   for (const o of added) {
     const link = o.noburi;

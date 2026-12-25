@@ -12,6 +12,7 @@ export type Room = Unit & {
 };
 export type Host = { id: string; name: string; phone: string; note: string };
 export type Board = {
+  orderHighWater?: number;
   rooms: Room[];
   hosts: Host[];
   hostPays: HostPay[];
@@ -63,6 +64,7 @@ export type State = {
   snapshot: number;
   today: string;
   closed: boolean;
+  testTrash?: import("./trashModel").TrashRow[];
 };
 
 export type HostAllocation = {

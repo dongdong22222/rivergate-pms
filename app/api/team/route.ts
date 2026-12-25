@@ -39,6 +39,7 @@ import {
   updateRecord,
   writeRecord,
 } from "../../team/stay/record";
+import { blocked, summary, original, type TrashOrder } from "../../team/trashModel";
 import { unpack } from "../../team/alerts/unpack";
 import { createClient } from "@supabase/supabase-js";
 import { isDeepStrictEqual as equal } from "node:util";
@@ -154,6 +155,30 @@ export async function POST(req: Request) {
     const b = unpack(state.rows);
     const stamp = new Date().toISOString(),
       today = vnDay(stamp);
+    if(p.op==="testTrash"||p.op==="testRestore"){
+      guard(admin && rev && isBranch(p.branch) && p.confirm===true,"Chỉ Admin được dọn đơn test.");
+      guard(Array.isArray(p.ids)&&p.ids.length>0&&p.ids.length<=100&&p.ids.every((id:unknown)=>typeof id==="string"&&/^RG\d+$/.test(id))&&new Set(p.ids).size===p.ids.length,"Chọn 1–100 đơn, không trùng.");
+      const all=unpack(state.rows,true);
+      const archive=p.op==="testTrash";
+      const picked:TrashOrder[]=p.ids.map((id:string)=>all.orders.find(o=>o.id===id));
+      guard(picked.every(Boolean),"Có đơn không tồn tại.");
+      const reason=typeof p.reason==="string"?p.reason.trim():"";
+      guard(!archive||(reason.length>=5&&reason.length<=300),"Nhập lý do xác nhận đơn test (5–300 ký tự).");
+      const mark={by:me.display_name,userId:user.id,at:stamp,reason,branch:p.branch};
+      const changes=picked.map(o=>{
+        guard(archive?!o.testTrash:!!o.testTrash,"Trạng thái đơn đã thay đổi.");
+        guard((o.testTrash?.branch||orderBranch(o,all.rooms))===p.branch,"Sai chi nhánh.");
+        const problem=blocked(all,o);guard(!problem,problem);
+        guard(!archive||!summary(all,o).finance||p.confirmFinance===true,"Cần xác nhận phiếu thu/chi và tiền test.");
+        return {kind:"orders",k:o.id,body:archive?{...o,testTrash:mark}:original(o)};
+      });
+      const replacements=new Map(changes.map(x=>[x.k,x.body]));
+      const next=unpack((state.rows as Row[]).map(r=>r.kind==="orders"&&replacements.has(r.k)?{...r,body:replacements.get(r.k)}:r));
+      valid(next);
+      const res=await db.rpc("rvg_team_commit",{expected:rev,who:user.id,operation:p.op,changes});
+      guard(!res.error,res.error?.message.includes("RVG_STALE")?stale:"Chưa lưu được thùng rác.");
+      return Response.json({rev:res.data,count:changes.length});
+    }
     if (p.op === "refinedFullSync" || p.op === "remFullSync") {
       const branch=p.op==="remFullSync"?"rem":"refined";
       guard(admin && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
@@ -190,7 +215,7 @@ export async function POST(req: Request) {
         raw.pages >= 1 && raw.pages <= 120, "Dữ liệu Chrome không hợp lệ.");
       const checked = extract({bookings: raw.items});
       guard(checked.items.length === raw.items.length, "Có đơn ngoài phạm vi.");
-      const {added, stats} = plan({items: checked.items, pages: raw.pages, deluxe: raw.deluxe, invalid: raw.invalid}, b.orders, p.since, new Date(stamp));
+      const {added, stats} = plan({items: checked.items, pages: raw.pages, deluxe: raw.deluxe, invalid: raw.invalid}, b.orders, p.since, new Date(stamp),b.orderHighWater||0);
       if (!added.length) return Response.json({rev, stats}, {headers:{"Cache-Control":"no-store"}});
       for(const o of added)o.branch="refined";
       b.orders.push(...added);
@@ -392,10 +417,12 @@ export async function POST(req: Request) {
               .limit(80)
           ).data || []
         : [];
+      const allTrash=admin?unpack(state.rows,true):null;
       return Response.json({
         rev,
         me,
         board: b,
+        testTrash:allTrash?allTrash.orders.filter(o=>(o as TrashOrder).testTrash).map(o=>summary(allTrash,o)):undefined,
         members,
         logs,
         snapshot,
@@ -476,7 +503,7 @@ export async function POST(req: Request) {
         guard(admin && p.confirm===true && p.postDay===today,"Chỉ Admin được nhập. Hãy tải lại lịch nếu đã sang ngày mới.");
         guard(refinedSetup(b.rooms).ready,"Cần xác nhận 7 căn Refined Saigon trước khi nhập OTA.");
         let additions:Order[];
-        try{ additions=makeOrders(p.rows,p.choices,b.orders,today); }
+        try{ additions=makeOrders(p.rows,p.choices,b.orders,today,b.orderHighWater||0); }
         catch{throw new Denied("Đã dừng nhập. Kiểm tra đơn trùng, giá, thông tin khách hoặc tải lại bản chung.");}
         for(const item of additions){
           const problem=protectPayment(item,undefined,true,0);
@@ -548,6 +575,8 @@ export async function POST(req: Request) {
         guard(Array.isArray(p.orders) && p.orders.length > 0);
         for (const o of p.orders as Order[]) {
           const prev = b.orders.find((x) => x.id === o.id);
+          guard(prev||!(state.rows as Row[]).some(r=>r.kind==="orders"&&r.k===o.id),"Mã đơn đã được giữ trong thùng rác.");
+          delete (o as TrashOrder).testTrash;
           const owner=prev?orderBranch(prev,b.rooms):isBranch(p.branch)?p.branch:"rem";
           if(isBranch(p.branch)&&prev)guard(!crossOrder(prev,b.rooms)&&owner===p.branch,"Đơn giao chi nhánh cần mở Tất cả.");
           o.branch=owner;

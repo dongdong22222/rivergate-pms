@@ -5,6 +5,7 @@ import ControlCenter from "./control/ControlCenter";
 import Inbox from "./noburi/Inbox";
 import PremiumNav from "./PremiumNav";
 import PremiumOverview from "./PremiumOverview";
+import TestTrash from "./TestTrash";
 import ScheduleSync from "./noburi/ScheduleSync";
 import {scan as scanRefined,autoKey,autoStatus} from "./noburi/fullBridge";
 import RatesHub from "./rates/multi/RatesHub";
@@ -234,6 +235,7 @@ function allowedTabs(me:Member):string[] {
     admin && "Trung tâm điều hành",
     admin && "Thông báo điện thoại",
     admin && "Nhân sự",
+    admin && "Quản lý đơn test",
     can("audit") && "Nhật ký",
   ].filter((t): t is string => !!t);
 }
@@ -838,7 +840,7 @@ export default function Team() {
                   })
                 }
                 key={branchView+":"+visit}
-                nextOrderId={nextOrderNo(b.orders)}
+                nextOrderId={nextOrderNo(b.orders,b.orderHighWater||0)}
                 allowSmart={branchView!=="all"}
                 snapshot={snapshot}
                 overview={(k) => {
@@ -919,6 +921,7 @@ export default function Team() {
             )}
             {tab === "Trung tâm điều hành" && admin && <ControlCenter go={chooseTab}/>}
             {tab === "Thông báo điện thoại" && admin && <PushSettings key={me.user_id}/>}
+            {tab === "Quản lý đơn test" && admin && <TestTrash state={state} disabled={busy||stale} send={send}/>}
             {tab === "Nhật ký" && can("audit") && (
               <section className="box auditDesk">
                 <h2>

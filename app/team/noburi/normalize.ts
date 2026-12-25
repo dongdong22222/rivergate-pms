@@ -319,6 +319,7 @@ export function makeOrders(
   selected: unknown,
   orders: Order[],
   today: string,
+  reserved=0,
 ) {
   if (
     !Array.isArray(input) ||
@@ -336,7 +337,7 @@ export function makeOrders(
     out: Order[] = [];
   let seq = orders.reduce(
     (n, o) => Math.max(n, Number(o.id.match(/^RG(\d+)$/)?.[1]) || 0),
-    orders.length,
+    Math.max(orders.length,reserved),
   );
   for (const c of selected) {
     if (!obj(c) || typeof c.key !== "string" || chosen.has(c.key))

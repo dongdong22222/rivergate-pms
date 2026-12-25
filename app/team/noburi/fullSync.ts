@@ -28,7 +28,7 @@ const editable=(b:Board,o:Order,today:string,branch:Branch)=>orderBranch(o,b.roo
 const channel=(s:string)=>["booking","booking.com"].includes(norm(s))?"Booking":norm(s)==="expedia"?"Expedia":"";
 export function decisions(b:Board,s:FullSnapshot,today:string,branch:Branch="refined"):Decision[]{
  const out:Decision[]=[];
- let seq=b.orders.reduce((n,o)=>Math.max(n,Number(o.id.match(/^RG(\d+)$/)?.[1]||0)),b.orders.length);
+ let seq=b.orders.reduce((n,o)=>Math.max(n,Number(o.id.match(/^RG(\d+)$/)?.[1]||0)),Math.max(b.orders.length,b.orderHighWater||0));
  for(const r of s.items){
   const matches=b.orders.filter(o=>o.noburi?.id===r.id||o.noburi?.key===r.key);
   const o=matches.length===1&&matches[0].noburi?.id===r.id&&matches[0].noburi?.key===r.key?matches[0]:undefined;

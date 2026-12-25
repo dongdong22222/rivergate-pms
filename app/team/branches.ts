@@ -60,6 +60,6 @@ export function refinedSetup(rooms:Room[]){
  }
  return {missing,issues,ready:!missing.length&&!issues.length};
 }
-export function nextOrderNo(orders:Order[]){
- return "RG"+String(1+orders.reduce((n,o)=>Math.max(n,Number(o.id.match(/^RG(\d+)$/)?.[1])||0),orders.length)).padStart(5,"0");
+export function nextOrderNo(orders:Order[],reserved=0){
+ return "RG"+String(1+orders.reduce((n,o)=>Math.max(n,Number(o.id.match(/^RG(\d+)$/)?.[1])||0),Math.max(orders.length,reserved))).padStart(5,"0");
 }
