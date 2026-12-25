@@ -340,10 +340,11 @@ export default function Team() {
             saved = true;
             break;
           } catch (e) {
-            if (p.op !== "orders" || !state || attempt >= 2 ||
+            if (!["orders","salesChannels"].includes(String(p.op)) || !state || attempt >= 2 ||
                 !(e instanceof Error) || !e.message.includes("vừa thay đổi")) throw e;
             const latest: State = await request({op:"read"});
-            const conflict = checkCalendarRetry(state, latest, p.orders as Order[]);
+            const conflict = p.op==="orders" ? checkCalendarRetry(state, latest, p.orders as Order[]) :
+              latest.me.user_id!==state.me.user_id||latest.me.role!=="admin"||!latest.me.enabled||JSON.stringify(latest.board.salesChannels)!==JSON.stringify(state.board.salesChannels) ? "Cấu hình kênh vừa thay đổi. Mở lại để kiểm tra." : "";
             if (conflict) {
               observe(latest);
               throw Error(conflict);
@@ -533,7 +534,7 @@ export default function Team() {
     return()=>{ended=true;clearInterval(timer);window.removeEventListener("rem-refined-auto",tick)};
   },[otaActor]);
   const send: Send = async (p) => {
-    if (lock.current || (stale && p.op !== "orders")) return false;
+    if (lock.current || (stale && p.op !== "orders" && p.op !== "salesChannels")) return false;
     return load(p);
   };
   const logout = async () => {
@@ -849,6 +850,8 @@ export default function Team() {
             {tab === "Lịch" && snapshot && (
               <Planner
                 recordStay={recordStay}
+                salesChannels={b.salesChannels}
+                saveChannels={(channels)=>send({op:"salesChannels",channels})}
                 unavailable={stale || busy}
                 arrange={(query, plan) =>
                   branchView==="all"?Promise.resolve(false):send({
@@ -880,7 +883,7 @@ export default function Team() {
                 pending={awaiting}
                 today={state.today}
                 collect={collect}
-                commit={async (next) => {
+                commit={async (next,rentals) => {
                   const previous = new Map(scoped!.orders.map((o) => [o.id, o]));
                   const keys = new Set(next.map((o) => o.id));
                   if (
@@ -899,7 +902,7 @@ export default function Team() {
                   if(branchView!=="all"&&changes.some(o=>{
                     const old=b.orders.find(x=>x.id===o.id);return !!o.branchProjection || (old&&crossOrder(old,b.rooms));
                   })){M("Đơn có chặng giao chi nhánh. Mở Tất cả chi nhánh để sửa đầy đủ.");return false;}
-                  return send({ op: "orders", orders: changes,branch:branchView==="all"?undefined:branchView });
+                  return send({ op: "orders", orders: changes, rentals,branch:branchView==="all"?undefined:branchView });
                 }}
               />
             )}

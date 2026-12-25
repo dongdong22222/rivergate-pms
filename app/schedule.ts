@@ -20,6 +20,8 @@ export type Stay = {
 };
 export type Order = {
   branch?: "rem" | "refined";
+  /** Server-managed marker: local room assignment takes precedence over source sync. */
+  localAssignment?: true;
   /** Client-side occupancy projection only; never saved. */
   sharedHostBlock?: "rem" | "refined";
   branchProjection?: true;

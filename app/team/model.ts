@@ -13,6 +13,7 @@ export type Room = Unit & {
 export type Host = { id: string; name: string; phone: string; note: string };
 export type Board = {
   orderHighWater?: number;
+  salesChannels?: import("./salesChannels").SalesChannel[];
   rooms: Room[];
   hosts: Host[];
   hostPays: HostPay[];

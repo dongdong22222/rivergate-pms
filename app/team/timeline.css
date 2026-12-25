@@ -1087,3 +1087,16 @@
 .tm.calendar .rg.cal17 .calLegend span[data-rg-tone]:before {
   box-shadow: inset 0 0 0 1px #11354312;
 }
+
+/* Custom channel colours are shared across devices; payment flags retain semantic colours. */
+.tm.calendar .rg.cal17 .bar[data-rg-tone] .calPrice em {color:var(--fg);}
+.tm.calendar .rg.cal17 .bar[data-rg-tone] .calPrice em.ok {color:var(--fg);}
+.tm.calendar .rg.cal17 .bar[data-rg-tone] .calPrice em.late {color:var(--fg);}
+.tm.calendar .rg.cal17 .channelSettings{background:#fff;color:#123b40;border-radius:16px;padding:20px;width:min(95vw,620px);max-height:90vh;overflow:auto;box-shadow:0 18px 60px #092b4260}
+.channelSettings header,.channelSettings footer,.channelAdd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.channelSettings header strong{font-size:19px}.channelSettings p{margin:10px 0;font-size:13px}
+.channelSettingsRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:7px;margin:12px 0}
+.channelSettingsRows>div{display:flex;align-items:center;gap:8px;padding:8px;background:#f1f6f5;border-radius:8px}
+.channelSettingsRows strong{flex:1;overflow-wrap:anywhere}.colorSample{width:22px;height:22px;border:1px solid #ccd6d6;border-radius:6px}
+.channelSettings input[type=color]{width:40px;height:34px;padding:2px;background:#fff;border:1px solid #c5d4d2;border-radius:4px}
+.channelAdd input:not([type=color]){flex:1;min-width:120px}.channelSettings footer{margin-top:15px}

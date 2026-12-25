@@ -1,3 +1,4 @@
+import {colorStyle,type SalesChannel} from "./salesChannels";
 import { ota, payLabel, sourceKey, mode } from "./smart/payment";
 import { memo, type Dispatch, type SetStateAction } from "react";
 import {
@@ -39,7 +40,7 @@ export function stayTone(
 ): CalendarTone {
   // Each segment can be assigned to a different room. Check-in leaves the source intact.
   if (booking.status === "Đã check-out") return "out";
-  if (unit?.kind === "external") return "host";
+  // External rental is independent of the booking sales source.
   const key = norm(booking.source).replace(/[^a-z0-9]/g, "");
   if (/^(host|canhost|nhahost|thuengoai)\d*$/.test(key)) return "host";
   if (/^(booking(com)?|bkg|bdc)\d*$/.test(key)) return "booking";
@@ -170,6 +171,7 @@ export function inventory(data: Data, start: string, count: number) {
 }
 type Props = {
   data: Data;
+  channels: SalesChannel[];
   days: string[];
   kind: string;
   term: string;
@@ -187,6 +189,7 @@ type Props = {
 const money = new Intl.NumberFormat("vi-VN");
 function RoomLines({
   data,
+  channels,
   days,
   kind,
   term,
@@ -308,6 +311,7 @@ function RoomLines({
                       }}
                       onClick={() => open(b)}
                       style={{
+                        ...colorStyle(b.source,b.status,channels),
                         left: label + a * zoom + 1.5,
                         width: Math.max(w - 3, 1),
                         opacity:

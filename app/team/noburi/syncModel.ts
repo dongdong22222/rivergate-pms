@@ -14,6 +14,7 @@ export function compare(o:Order,r:Remote,orders:Order[],rooms:Unit[],today:strin
  const fail=(reason:string)=>({...result,reason});
  if(r.status!=="ACTIVE")return fail("Nguồn không hoạt động; không tự hủy.");
  if(same)return result;
+ if(o.localAssignment)return fail("Giữ căn do REM xếp; kiểm tra khác biệt nguồn.");
  if(orderBranch(o,rooms)!=="refined"||o.noburi?.id!==r.id||o.noburi?.key!==r.key)return fail("Chưa khớp cả hai ID.");
  if(o.locked||!["Đã xác nhận","Chưa xác nhận","Cần xử lý"].includes(o.status)||!s||o.stays.length!==1||s.cost||s.sent||r.protected||local?.kind==="external")return fail("Đơn đang được bảo vệ, chặng Host hoặc nhiều chặng.");
  if(!date(r.start)||!date(r.end)||r.start<today||s.start<today||r.end<=r.start||Date.parse(r.end)-Date.parse(r.start)>730*86400000)return fail("Ngày không hợp lệ hoặc đã qua.");

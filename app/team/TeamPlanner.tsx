@@ -37,6 +37,10 @@ import "../planner.css";
 import { Mark } from "./stay/Register";
 import { registration } from "./stay/record";
 import { Confirmation } from "./stay/Confirmation";
+import ChannelSettings from "./ChannelSettings";
+import HostRentalFields from "./HostRentalFields";
+import {rentalUnit,type RentalDraft} from "./hostRental";
+import {channelList,colorStyle,type SalesChannel} from "./salesChannels";
 import {
   indexSchedule,
   inventory,
@@ -46,7 +50,6 @@ import {
   cash,
   norm,
   statuses,
-  calendarTones,
   stayTone,
   StayFlag,
   categories,
@@ -81,17 +84,6 @@ const weekFormat = new Intl.DateTimeFormat("vi-VN", {
   weekday: "short",
   timeZone: "UTC",
 });
-const sources = [
-  "Booking",
-  "Agoda",
-  "Expedia",
-  "Airbnb",
-  "Trip.com",
-  "TikTok",
-  "Direct",
-  "Khách cũ",
-  "Sale",
-];
 export default function Planner({
   nextOrderId,
   allowSmart=true,
@@ -112,6 +104,8 @@ export default function Planner({
   hosts,
   orders,
   commit,
+  salesChannels,
+  saveChannels,
 }: {
   nextOrderId?: string;
   allowSmart?: boolean;
@@ -131,8 +125,13 @@ export default function Planner({
   rooms: Unit[];
   hosts: { id: string; name: string }[];
   orders: Order[];
-  commit: (o: Order[]) => Promise<boolean>;
+  commit: (o: Order[], rentals?:RentalDraft[]) => Promise<boolean>;
+  salesChannels?: SalesChannel[];
+  saveChannels: (v:SalesChannel[])=>Promise<boolean>;
 }) {
+  const [rentals,setRentals]=useState<RentalDraft[]>([]);
+  const [channelOpen,setChannelOpen]=useState(false);
+  const channels=useMemo(()=>channelList(salesChannels,orders.map(o=>o.source)),[salesChannels,orders]);
   const [smart, showSmart] = useState<Query | null>(null);
   const [initial] = useState(settings);
   const [jump] = useState(target);
@@ -238,8 +237,8 @@ export default function Planner({
     [data, start, countDays],
   );
   const { pool, all } = data;
-  const room = (id: string) => data.units.get(id);
-  const host = (r?: Unit) => data.partners.get(r?.hostId || "") || "";
+  const room = (id: string) => data.units.get(id) || (rentals.find(r=>r.id===id)?rentalUnit(rentals.find(r=>r.id===id)!):undefined);
+  const host = (r?: Unit) => data.partners.get(r?.hostId || "") || rentals.find(x=>x.hostId===r?.hostId)?.hostName || "";
   const term = norm(q);
   const scoped = useMemo(
     () =>
@@ -271,6 +270,7 @@ export default function Planner({
     if(b.branchProjection){X("Đơn giao chi nhánh. Mở Tất cả chi nhánh để xem và sửa.");return;}
     if (hint.current) hint.current.hidden = true;
     X("");
+    setRentals([]);
     E(b);
   }, []);
   const tone = (d: string) =>
@@ -380,9 +380,10 @@ export default function Planner({
       return X(
         "Đang chờ kế toán duyệt. Không thể hủy hoặc giảm tiền dưới mức đã gửi.",
       );
-    const msg = validate(next.filter(o=>!o.branchProjection), rooms);
+    const used=rentals.filter(r=>next.some(o=>o.stays.some(s=>s.room===r.id))).map(r=>({...r,newHost:!hosts.some(h=>h.id===r.hostId)}));
+    const msg = validate(next.filter(o=>!o.branchProjection), [...rooms,...used.map(rentalUnit)]);
     if (msg) return X(msg);
-    if (!(await commit(next)))
+    if (!(await commit(next,used)))
       return X("Chưa lưu. Kiểm tra thông báo phía trên.");
     const changes = orders.flatMap(before => {
       const after = next.find(o => o.id === before.id);
@@ -397,6 +398,7 @@ export default function Planner({
       toggleDay({ ["Chờ xếp" + edit.stays[0].start]: true });
     }
     E(null);
+    setRentals([]);
     X("");
   }
   function drop(id: string, target: Unit) {
@@ -697,7 +699,7 @@ export default function Planner({
         const last = undo.at(-1);
         if (!last) return;
         const changes = new Map(last.map(pair => [pair.before.id,pair]));
-        if (last.some(({after}) => JSON.stringify(orders.find(o=>o.id===after.id)) !== JSON.stringify(after))) {
+        if (last.some(({after}) => JSON.stringify(orders.find(o=>o.id===after.id), (k,v)=>k==="localAssignment"?undefined:v) !== JSON.stringify(after,(k,v)=>k==="localAssignment"?undefined:v))) {
           X("Đơn đã thay đổi sau khi xếp. Không thể hoàn tác an toàn.");
           return;
         }
@@ -730,6 +732,7 @@ export default function Planner({
         (wide ? "max" : "")
       }
     >
+      {channelOpen && admin && <ChannelSettings initial={channels} close={()=>setChannelOpen(false)} save={saveChannels} busy={unavailable}/> }
       {smart && (
         <Smart
           initial={smart}
@@ -765,6 +768,7 @@ export default function Planner({
           >
             ＋ Booking
           </button>
+          {admin && <button type="button" onClick={()=>setChannelOpen(true)} title="Tùy chỉnh màu và thêm kênh bán">⚙ Kênh bán & màu</button>}
           <div className="periodGroup" aria-label="Số ngày hiển thị">
             {sizes.map((n) => (
               <button
@@ -1011,11 +1015,8 @@ export default function Planner({
       )}
       {legend && (
         <div className="calLegend">
-          {calendarTones.map(([tone, label]) => (
-            <span key={tone} data-rg-tone={tone}>
-              {label}
-            </span>
-          ))}
+          {channels.map(c=><span key={c.name} data-rg-tone="other" style={colorStyle(c.name,"",channels)}>{c.name}</span>)}
+          <span data-rg-tone="out">Đã check-out</span>
           <small>✓ Đã check-in · ? Chưa xác nhận · ! Cần xử lý</small>
           <small>
             Chấm cam còn thu hoặc chờ duyệt · Xanh lá đã đủ · Xanh dương OTA thu
@@ -1154,6 +1155,7 @@ export default function Planner({
                                 <button
                                   className="qcard"
                                   data-rg-tone={stayTone(b, room(s.room))}
+                                  style={colorStyle(b.source,b.status,channels)}
                                   draggable={
                                     !b.locked && !s.sent && can("assign")
                                   }
@@ -1400,6 +1402,7 @@ export default function Planner({
               )}
             </div>
             <Lanes
+              channels={channels}
               data={data}
               days={days}
               kind={kind}
@@ -1548,7 +1551,7 @@ export default function Planner({
                         "Tên khách",
                         "Điện thoại",
                         "Số khách",
-                        "Nguồn",
+                        "Kênh bán",
                         "Tổng Gross (đ)",
                         ota(edit) ? "Thu trực tiếp (đ)" : "Đã ghi nhận (đ)",
                         "Giờ đến",
@@ -1591,7 +1594,7 @@ export default function Planner({
                 ))}
                 <datalist id="sources">
                   {Array.from(
-                    new Set([...sources, ...orders.map((b) => b.source)]),
+                    new Set([...channels.map(c=>c.name), ...orders.map((b) => b.source)]),
                   ).map((t) => (
                     <option key={t}>{t}</option>
                   ))}
@@ -1733,7 +1736,7 @@ export default function Planner({
                           />
                         </label>
                       ))}
-                      {original && (
+                      {(original || can("assign")) && (
                         <label>
                           Xếp căn / Thuê Host
                           <select
@@ -1744,7 +1747,7 @@ export default function Planner({
                             }
                           >
                             <option value="">Chờ xếp</option>
-                            {pool
+                            {[...pool,...rentals.map(rentalUnit)]
                               .filter((r) => r.type === s.type)
                               .map((r) => {
                                 const busy =
@@ -1802,6 +1805,10 @@ export default function Planner({
                             </label>
                           ))}
                     </div>
+                    {can("assign") && can("host") && !s.sent && !blocked && <HostRentalFields stay={s} rooms={[...rooms,...rentals.map(rentalUnit)]} hosts={[...hosts,...rentals.filter(r=>r.newHost&&!hosts.some(h=>h.id===r.hostId)).map(r=>({id:r.hostId,name:r.hostName}))]} attach={(id,cost,draft)=>{
+                      if(draft)setRentals(old=>[...old,draft]);
+                      change(s,{room:id,cost,sent:0});
+                    }}/>}
                     {ext && can("settle") && (
                       <p>
                         Nợ {host(room(s.room))} · {cash(s.cost - s.sent)}. Vào

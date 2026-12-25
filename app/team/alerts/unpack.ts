@@ -20,7 +20,8 @@ export function unpack(rows: Row[], includeTrash=false): Board {
   for (const r of rows)
     if(!includeTrash && ((r.kind==="orders"&&trashed.has(r.k))||((r.kind==="receipts"||r.kind==="payments")&&trashed.has((r.body as {order:string}).order))))continue;
     else if (r.kind === "books") b.books[r.k] = r.body as Board["books"][string];
-    else (b[r.kind as Exclude<keyof Board, "books">] as unknown[]).push(r.body);
+    else if (r.kind === "salesChannels") b.salesChannels = r.body as Board["salesChannels"];
+    else if (Array.isArray(b[r.kind as keyof Board])) (b[r.kind as keyof Board] as unknown[]).push(r.body);
   b.receipts.sort((a, c) => c.stamp.localeCompare(a.stamp));
   return b;
 }

@@ -47,6 +47,13 @@ export function decisions(b:Board,s:FullSnapshot,today:string,branch:Branch="ref
   if(o){
    const st=o.stays[0];
    if(active(o)&&o.stays.length===1&&st.room===room&&st.start===r.start&&st.end===r.end){out.push({...d,kind:"same",reason:"Khớp"});continue}
+   // A source queue is not an instruction to undo an actual REM assignment.
+   if(active(o)&&o.stays.length===1&&st.room&&queued&&st.type===queued&&st.start===r.start&&st.end===r.end){
+    out.push({...d,kind:"same",reason:"Giữ căn đã xếp tại REM; Noburi còn chờ xếp."});continue;
+   }
+   if(o.localAssignment||st?.room&&queued){
+    review("Lịch đã xếp tại REM. Giữ nguyên căn; kiểm tra thay đổi ngày/hạng/căn từ Noburi.");continue;
+   }
    if(!editable(b,o,today,branch)||r.protected||r.start<today||hasFinance(b,o)){review("Đơn đã nhận khách, khóa, có tài chính, Host hoặc nhiều chặng.");continue}
    const next={...o,stays:[{...st,room,type,start:r.start,end:r.end}]};
    out.push({...d,kind:"move",reason:"Cập nhật căn/ngày theo Noburi",next});continue

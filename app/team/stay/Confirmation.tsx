@@ -156,7 +156,7 @@ export async function make(o: Order, price: boolean, rooms: Unit[], pending: num
     rect(0, 0, 794, 1123, "#ffffff");
     rect(0, 0, 794, 126, ink);
     c.drawImage(logo, 52, 41, 145, 45);
-    label("RIVERGATE RESIDENCE", 742, 56, 17, "#ffffff", true);
+    label(o.branch==="refined"?"REFINED SAIGON · RIVERGATE":"REM · RIVERGATE RESIDENCE", 742, 56, 17, "#ffffff", true,700,520);
     label(
       "District 4, Ho Chi Minh City, Vietnam",
       742,
@@ -172,6 +172,7 @@ export async function make(o: Order, price: boolean, rooms: Unit[], pending: num
     rect(599, 154, 143, 35, light, 17);
     rect(617, 168, 7, 7, green, 3.5);
     label(status, 637, 177, 12, green, false, 700, 96);
+    label("SALES CHANNEL · "+o.source, 52, 272, 12, sub,false,700,690);
     label("GUEST NAME", 52, 304, 12, sub);
     label(
       o.name.trim().replace(/\s+/g, " "),

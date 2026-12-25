@@ -1,3 +1,5 @@
+import {rentalId,type RentalDraft} from "../../team/hostRental";
+import {validChannels} from "../../team/salesChannels";
 import { decisions, applySelection, isSnapshot } from "../../team/noburi/fullSync";
 import { plan } from "../ota-sync/worker";
 import {isBranch,orderBranch,roomBranch,crossOrder,scopedBoard,refinedSetup,normCode} from "../../team/branches";
@@ -79,6 +81,7 @@ function flatten(b: Board) {
     "closings",
   ] as const)
     for (const obj of b[kind] || []) rows.push({ kind, k: obj.id, body: obj });
+  if (b.salesChannels) rows.push({kind:"salesChannels",k:"main",body:b.salesChannels});
   for (const a of b.accounts || [])
     rows.push({ kind: "accounts", k: a, body: a });
   for (const [k, body] of Object.entries(b.books || {}))
@@ -535,7 +538,7 @@ export async function POST(req: Request) {
           "Phương án không còn phù hợp. Hãy tải lại lịch và tìm lại.",
         );
         // Move only room IDs from a plan reproduced using the server's current board.
-        b.orders = relocated(b.orders, plan.changes);
+        b.orders = relocated(b.orders, plan.changes).map((o,i)=>o!==b.orders[i] && o.noburi ? {...o,localAssignment:true}:o);
       } else if (p.op === "otaReceipt") {
         guard(
           admin || (me.role === "accountant" && can("approve")),
@@ -573,8 +576,27 @@ export async function POST(req: Request) {
           "Hãy xếp căn trước khi xác nhận lưu trú.",
         );
         writeRecord(o, p.done, actor);
+      } else if (p.op === "salesChannels") {
+        guard(admin && validChannels(p.channels),"Chỉ Admin được sửa danh mục và màu kênh bán.");
+        b.salesChannels=p.channels;
       } else if (p.op === "orders") {
         guard(Array.isArray(p.orders) && p.orders.length > 0);
+        if(p.rentals!==undefined){
+          guard(Array.isArray(p.rentals)&&p.rentals.length<=24,"Danh sách căn Host không hợp lệ.");
+          if(p.rentals.length)guard(can("host")&&can("assign"),"Cần quyền thuê và xếp căn Host.");
+          for(const r of p.rentals as RentalDraft[]){
+            guard(r&&rentalId(r.id)&&rentalId(r.hostId)&&typeof r.newHost==="boolean"&&typeof r.code==="string"&&/^[AB]\d{1,3}\.\d{1,3}$/.test(r.code)&&kinds.includes(r.type)&&typeof r.hostName==="string"&&r.hostName.trim()&&r.hostName.length<=100,"Kiểm tra thông tin căn Host.");
+            guard(!b.rooms.some(x=>x.id===r.id||normCode(x.code)===normCode(r.code)),"Mã căn Host đã tồn tại. Chọn căn có sẵn.");
+            guard(p.orders.some((o:Order)=>Array.isArray(o.stays)&&o.stays.some(s=>s.room===r.id&&s.type===r.type&&s.cost>0&&!s.sent)),"Căn Host phải gắn với đơn và tiền thuê.");
+            let h=b.hosts.find(h=>h.id===r.hostId);
+            if(!h&&r.newHost){
+              guard(!b.hosts.some(h=>h.name.trim().toLowerCase()===r.hostName.trim().toLowerCase()),"Host đã tồn tại. Chọn tên có sẵn.");
+              h={id:r.hostId,name:r.hostName.trim(),phone:"",note:""};b.hosts.push(h);
+            }
+            guard(h&&h.name===r.hostName.trim(),"Host không tồn tại hoặc tên vừa đổi.");
+            b.rooms.push({id:r.id,code:r.code,type:r.type,hostId:h.id,kind:"external",active:true,property:"RiverGate",note:"",monthlyRent:0});
+          }
+        }
         for (const o of p.orders as Order[]) {
           const prev = b.orders.find((x) => x.id === o.id);
           guard(prev||!(state.rows as Row[]).some(r=>r.kind==="orders"&&r.k===o.id),"Mã đơn đã được giữ trong thùng rác.");
@@ -586,7 +608,9 @@ export async function POST(req: Request) {
           delete o.branchProjection;
           // External identities are server-managed, also during drag, split and undo.
           delete o.noburi;
+          delete o.localAssignment;
           if (prev?.noburi) {
+            if (prev.localAssignment || !equal(prev.stays.map(s=>[s.id,s.room,s.type]),o.stays.map(s=>[s.id,s.room,s.type]))) o.localAssignment=true;
             o.noburi=prev.noburi;
             guard(prev.guests===0||o.guests>0,"Cần giữ số khách đã xác nhận.");
           }
@@ -644,7 +668,7 @@ export async function POST(req: Request) {
             guard(
               !o.locked &&
                 can("booking") &&
-                o.stays.every((s) => !s.room) &&
+                o.stays.every((s) => !s.room || can("assign")) &&
                 ["Chưa xác nhận", "Đã xác nhận"].includes(o.status),
             );
           else {
