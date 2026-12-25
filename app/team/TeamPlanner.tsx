@@ -1,5 +1,5 @@
 "use client";
-import { type Query, type Proposal } from "./smart/engine";
+import { relocated, type Query, type Proposal } from "./smart/engine";
 import { Smart, Spark } from "./smart/Smart";
 import {
   type Managed,
@@ -213,7 +213,7 @@ export default function Planner({
       jump?.order ? orders.find((b) => b.id === jump.order) || null : null,
     ),
     [error, X] = useState(""),
-    [undo, U] = useState<Order[][]>([]),
+    [undo, U] = useState<{before:Order; after:Order}[][]>([]),
     [tab, T] = useState("Chờ xếp");
   const [until, D] = useState(add(firstDay, 1));
   const setStart = (d: string) => {
@@ -384,7 +384,11 @@ export default function Planner({
     if (msg) return X(msg);
     if (!(await commit(next)))
       return X("Chưa lưu. Kiểm tra thông báo phía trên.");
-    U([...undo.slice(-9), orders]);
+    const changes = orders.flatMap(before => {
+      const after = next.find(o => o.id === before.id);
+      return after && JSON.stringify(before) !== JSON.stringify(after) ? [{before,after}] : [];
+    });
+    if (changes.length) U(old => [...old.slice(-9), changes]);
     if (edit && !orders.some((o) => o.id === edit.id)) {
       choose("");
       T("Chờ xếp");
@@ -398,6 +402,7 @@ export default function Planner({
   function drop(id: string, target: Unit) {
     const a = data.byStay.get(id);
     if (!can("assign")) return;
+    if (!target.active || target.maintenance) return X("Căn không hoạt động hoặc đang bảo trì.");
     if (!a || a.s.room === target.id) return;
     const { b, s } = a;
     if (b.locked || s.sent) return X("Đơn đã khóa hoặc đã trả Host.");
@@ -687,10 +692,17 @@ export default function Planner({
   const restore = (
     <button
       className="undoBtn"
-      disabled={!undo.length || undo[undo.length - 1].length !== orders.length}
+      disabled={!undo.length || unavailable}
       onClick={async () => {
-        if (await commit(undo[undo.length - 1])) {
-          U(undo.slice(0, -1));
+        const last = undo.at(-1);
+        if (!last) return;
+        const changes = new Map(last.map(pair => [pair.before.id,pair]));
+        if (last.some(({after}) => JSON.stringify(orders.find(o=>o.id===after.id)) !== JSON.stringify(after))) {
+          X("Đơn đã thay đổi sau khi xếp. Không thể hoàn tác an toàn.");
+          return;
+        }
+        if (await commit(orders.map(o=>changes.get(o.id)?.before || o))) {
+          U(old=>old.slice(0, -1));
           X("");
         }
       }}
@@ -728,7 +740,9 @@ export default function Planner({
           save={async (q, plan) => {
             const ok = await arrange(q, plan);
             if (ok) {
-              U([...undo.slice(-9), orders]);
+              const next = relocated(orders, plan.changes);
+              const changes = orders.flatMap((before,i) => next[i] !== before ? [{before,after:next[i]}] : []);
+              if (changes.length) U(old=>[...old.slice(-9),changes]);
               X("");
             }
             return ok;
@@ -1509,7 +1523,9 @@ export default function Planner({
               (can("booking") || can("status")) && (
                 <Confirmation
                   o={original}
-                  dirty={JSON.stringify(original) !== JSON.stringify(edit)}
+                  rooms={rooms}
+                  pending={pendingFor(original.id)}
+                  dirty={JSON.stringify(original) !== JSON.stringify(edit) || unavailable}
                 />
               )}
             <fieldset disabled={blocked}>

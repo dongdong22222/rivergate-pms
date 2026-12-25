@@ -22,6 +22,7 @@ import Login from "./rem/Login";
 import Center from "./alerts/Center";
 import type { Notice } from "./alerts/rules";
 import Planner from "./TeamPlanner";
+import {checkCalendarRetry} from "./calendarSave";
 import Operations from "./Operations";
 import { operations, type Target, type Job } from "./dailyStats";
 import Finance from "./Finance";
@@ -258,6 +259,25 @@ export default function Team() {
   const navOwner=useRef("");
   const initialLoaded=useRef(false);
   const lock = useRef(false);
+  const dragging = useRef(false);
+  const calendarIdle = () => !!document.querySelector(".tm.pmsShell.calendar") &&
+    !dragging.current &&
+    !document.querySelector(".shade,dialog[open],[role=dialog],.tm .veil") &&
+    !document.activeElement?.matches("input,textarea,select,[contenteditable=true]");
+  useEffect(() => {
+    const start = (e: DragEvent) => {
+      if (e.target instanceof Element && e.target.closest(".rg.cal17")) dragging.current = true;
+    };
+    const end = () => { dragging.current = false; };
+    document.addEventListener("dragstart", start, true);
+    document.addEventListener("dragend", end, true);
+    document.addEventListener("drop", end);
+    return () => {
+      document.removeEventListener("dragstart", start, true);
+      document.removeEventListener("dragend", end, true);
+      document.removeEventListener("drop", end);
+    };
+  }, []);
   useEffect(()=>{
     if(!state || navOwner.current!==state.me.user_id)return;
     if(allowedTabs(state.me).includes(tab))rememberChoice(state.me.user_id,"tab",tab);
@@ -313,10 +333,25 @@ export default function Team() {
           throw Error("Không đăng nhập được. Kiểm tra email và mật khẩu.");
       }
       if (p) {
-        committed = (
-          await request({ ...p, postDay: state?.today, rev: state?.rev })
-        ).rev;
-        saved = true;
+        let base = state;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            committed = (await request({ ...p, postDay: base?.today, rev: base?.rev })).rev;
+            saved = true;
+            break;
+          } catch (e) {
+            if (p.op !== "orders" || !state || attempt >= 2 ||
+                !(e instanceof Error) || !e.message.includes("vừa thay đổi")) throw e;
+            const latest: State = await request({op:"read"});
+            const conflict = checkCalendarRetry(state, latest, p.orders as Order[]);
+            if (conflict) {
+              observe(latest);
+              throw Error(conflict);
+            }
+            // Retry only unchanged touched orders. The API validates against the current full board.
+            base = latest;
+          }
+        }
       }
       if (!p || p.op === "member") E((x) => x + 1);
       const next: State = await request({ op: "read" });
@@ -324,7 +359,7 @@ export default function Team() {
         throw Error(
           "Hãy cập nhật cả app/api/team/route.ts lên V1.7C rồi tải lại.",
         );
-      if (saved && next.rev !== committed) E((x) => x + 1);
+      if (saved && next.rev !== committed && p?.op !== "orders") E((x) => x + 1);
       if(navOwner.current!==next.me.user_id){
         navOwner.current=next.me.user_id;
         T(rememberedChoice(next.me.user_id,"tab",allowedTabs(next.me),"Lịch"));
@@ -373,7 +408,7 @@ export default function Team() {
       return true;
     } catch (e) {
       const err = e instanceof Error ? e.message : "Kiểm tra kết nối";
-      if (saved || err.includes("vừa thay đổi")) X(true);
+      if (saved || err.includes("vừa thay đổi") || err.includes("quyền truy cập đã đổi")) X(true);
       M(
         (saved ? "Đã lưu, cần tải lại. " : p ? "Chưa xác nhận lưu. " : "") +
           err,
@@ -402,43 +437,30 @@ export default function Team() {
           location.reload();
           return;
         }
-        if (v.today !== state?.today) {
-          M("Đã sang ngày mới theo giờ Việt Nam.");
-          X(true);
-        } else if (v.rev !== state?.rev) X(true);
-        // Refresh the bell without replacing any unsaved work.
-        if (!reading && fetched !== String(v.rev) + v.today) {
-          reading = true;
-          try {
-            const latest: State = await request({ op: "read" });
-            if (!live || lock.current) return;
-            if (JSON.stringify(latest.me) !== JSON.stringify(state?.me)) {
-              location.reload();
-              return;
-            }
-            fetched = String(latest.rev) + latest.today;
-            // Only merge brand new OTA records on an idle calendar. Preserve open bookings and drafts.
-            const oldIds=new Set(state!.board.orders.map(o=>o.id));
-            const added=latest.board.orders.filter(o=>!oldIds.has(o.id));
-            if(latest.today===state?.today && added.length && added.every(o=>o.noburi?.auto) &&
-              document.querySelector(".tm.pmsShell.calendar") &&
-              !document.querySelector(".shade,dialog[open],[role=dialog],.tm .veil") &&
-              !document.activeElement?.matches("input,textarea,select,[contenteditable=true]") &&
-              JSON.stringify({...latest.board,orders:latest.board.orders.filter(o=>oldIds.has(o.id))})===JSON.stringify(state.board)){
-              S(latest);observe(null);X(false);M("Đã lưu · "+added.length+" đơn OTA mới trong Chờ xếp");
-            } else observe(latest);
-          } catch {
-            if (live) M("Chưa cập nhật được thông báo. Đang thử lại.");
-          } finally {
-            reading = false;
+        const calendar = !!document.querySelector(".tm.pmsShell.calendar");
+        if (calendar && !calendarIdle()) return;
+        if (v.today !== state?.today || v.rev !== state?.rev) {
+          if (!calendar) X(true);
+          if (!reading && (calendar || fetched !== String(v.rev) + v.today)) {
+            reading = true;
+            try {
+              const latest: State = await request({ op: "read" });
+              if (!live || lock.current) return;
+              if (JSON.stringify(latest.me) !== JSON.stringify(state?.me)) {
+                location.reload();
+                return;
+              }
+              fetched = String(latest.rev) + latest.today;
+              if (calendarIdle()) {
+                S(latest); observe(null); X(false);
+              } else if (!document.querySelector(".tm.pmsShell.calendar")) observe(latest);
+            } finally { reading = false; }
           }
         }
       } catch {
         if (live && !lock.current) {
-          observe(null);
-          S(null);
-          M("Kiểm tra kết nối hoặc quyền đăng nhập.");
-          T("Lịch");
+          // A transient network failure must not discard the calendar or an open form.
+          if (!dragging.current) M("Mất kết nối tạm thời. Giữ nguyên màn hình và sẽ thử lại.");
         }
       }
     }
@@ -499,8 +521,7 @@ export default function Team() {
         if(ended||!enabled(branch)||ping.me.user_id!==otaActor||ping.me.role!=="admin"||!ping.me.enabled)return;
         const result=await request({op:branch==="rem"?"remFullSync":"refinedFullSync",rev:ping.rev,mode:"auto",snapshot});
         describe(branch,"Đã cập nhật "+result.count+" lịch · "+result.review+" cần kiểm tra");
-        // Other screens keep unsaved work; the built-in revision watcher shows changes.
-        if(result.count&&!ended&&!lock.current&&document.querySelector(".tm.pmsShell.calendar")&&!document.querySelector(".shade,dialog[open],[role=dialog],.tm .veil")&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]"))void load();
+        // The revision watcher refreshes the idle calendar without remounting it.
       }catch(e){if(!ended)describe(branch,e instanceof Error?e.message:"Chưa đồng bộ được")}
         }
       }catch{}
@@ -512,7 +533,7 @@ export default function Team() {
     return()=>{ended=true;clearInterval(timer);window.removeEventListener("rem-refined-auto",tick)};
   },[otaActor]);
   const send: Send = async (p) => {
-    if (stale || lock.current) return false;
+    if (lock.current || (stale && p.op !== "orders")) return false;
     return load(p);
   };
   const logout = async () => {

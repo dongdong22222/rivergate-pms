@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { nights, type Order } from "../../schedule";
+import { nights, type Order, type Unit } from "../../schedule";
 import { bounds } from "./record";
+import { ota, dueGuest, sourceKey } from "../smart/payment";
 
 const types: Record<string, string> = {
   Studio: "Studio",
@@ -93,7 +94,7 @@ function documentBlob(images: Uint8Array[]) {
   );
   return new Blob(body, { type: "application/pdf" });
 }
-async function make(o: Order, price: boolean) {
+export async function make(o: Order, price: boolean, rooms: Unit[], pending: number) {
   const [logo, sky] = await Promise.all([
     image("rem-white.svg", 540, 167),
     image("horizon.svg", 1600, 350),
@@ -145,7 +146,12 @@ async function make(o: Order, price: boolean) {
   );
   const { from, until } = bounds(o);
   const images: Uint8Array[] = [],
-    pages = Math.ceil(stays.length / 6);
+    pages = Math.max(1, Math.ceil(stays.length / 4));
+  const unitCodes = new Map(rooms.map(r=>[r.id,r.code]));
+  const money = (value:number) => "VND " + value.toLocaleString("en-US");
+  const otaCollect = ota(o);
+  const uncertain = !o.collectBy && !!sourceKey(o.source);
+  const status = o.status === "Đã check-out" ? "CHECKED OUT" : o.status === "Đã check-in" ? "CHECKED IN" : "CONFIRMED";
   for (let n = 0; n < pages; n++) {
     rect(0, 0, 794, 1123, "#ffffff");
     rect(0, 0, 794, 126, ink);
@@ -162,10 +168,10 @@ async function make(o: Order, price: boolean) {
     );
     rect(0, 126, 794, 4, "#c7a367");
     label("RESERVATION   /   " + o.id, 52, 179, 14, green);
-    label("Booking confirmation", 50, 239, 42, ink, false, 700, 688);
+    label(price ? "Reservation & payment summary" : "Booking confirmation", 50, 239, 37, ink, false, 700, 688);
     rect(599, 154, 143, 35, light, 17);
     rect(617, 168, 7, 7, green, 3.5);
-    label("CONFIRMED", 637, 177, 13, green);
+    label(status, 637, 177, 12, green, false, 700, 96);
     label("GUEST NAME", 52, 304, 12, sub);
     label(
       o.name.trim().replace(/\s+/g, " "),
@@ -190,59 +196,46 @@ async function make(o: Order, price: boolean) {
     }
     rect(289, 397, 1, 54, "#b0d9d2");
     rect(549, 397, 1, 54, "#b0d9d2");
-    label("Stay details", 52, 532, 22);
-    const cols = [54, 130, 418, 555, 740];
-    function row(values: string[], y: number, head = false) {
-      values.forEach((s, i) =>
-        label(
-          s,
-          cols[i],
-          y,
-          head ? 12 : 14,
-          head ? sub : ink,
-          i === 4,
-          head || i === 1 ? 700 : 400,
-          i === 1 ? 274 : 128,
-        ),
-      );
-      rect(52, y + 14, 690, 1, head ? "#82b5ae" : "#d6e4e2");
-    }
-    row(["UNIT", "APARTMENT TYPE", "FROM", "TO", "NIGHTS"], 575, true);
-    stays
-      .slice(n * 6, n * 6 + 6)
-      .forEach((s, i) =>
-        row(
-          [
-            "#" + s.line,
-            types[s.type] || "Apartment",
-            date(s.start),
-            date(s.end),
-            String(nights(s.start, s.end)),
-          ],
-          621 + i * 44,
-        ),
-      );
+    label("Apartment assignment", 52, 520, 22);
+    const cols = [52, 234, 438, 566, 742];
+    const pageStays = stays.slice(n * 4, n * 4 + 4);
+    ["ROOM NO.", "APARTMENT TYPE", "CHECK-IN", "CHECK-OUT", "NIGHTS"].forEach((v,i)=>
+      label(v,cols[i],556,11,sub,i===4,700, i===1?194:115));
+    rect(52,568,690,1,"#82b5ae");
+    pageStays.forEach((s,i)=>{
+      const y=578+i*55;
+      if(i%2===0) rect(52,y,690,52,"#f3f8f7",6);
+      const code=s.room ? unitCodes.get(s.room) || "Not verified" : "Pending";
+      label(code,64,y+31,25,green,false,700,160);
+      label("Unit "+s.line,64,y+46,10,sub,false,400,145);
+      label(types[s.type] || s.type,cols[1],y+28,14,ink,false,700,195);
+      label(date(s.start),cols[2],y+28,13,ink,false,400,120);
+      label(date(s.end),cols[3],y+28,13,ink,false,400,122);
+      label(String(nights(s.start,s.end)),cols[4]-9,y+28,15,ink,true,700,70);
+    });
     if (price && n === pages - 1) {
-      rect(52, 884, 690, 64, ink, 9);
-      label("Booking total", 74, 922, 17, "#ffffff");
-      label(
-        "VND " + o.gross.toLocaleString("en-US"),
-        720,
-        924,
-        23,
-        "#ffffff",
-        true,
-      );
+      if (otaCollect || uncertain) {
+        rect(52,813,690,139,ink,12);
+        label(otaCollect?"PAYMENT HANDLED BY OTA":"PAYMENT METHOD TO BE VERIFIED",74,845,13,"#a6ddd4");
+        label(otaCollect?"No payment due at property":"Confirm payment with property",74,890,30,"#ffffff",false,700,644);
+        label(otaCollect?"Contact the booking platform for your payment receipt.":"A guest-facing total cannot be confirmed from this record.",74,929,14,"#ffffff",false,400,644);
+      } else {
+        rect(52,813,690,139,ink,12);
+        label("Total reservation",74,840,13,"#a6ddd4");
+        label(money(o.gross),720,840,17,"#ffffff",true,700,360);
+        label("Approved payments",74,866,13,"#a6ddd4");
+        label(money(o.paid),720,866,17,"#ffffff",true,700,360);
+        rect(74,877,646,1,"#42646a");
+        label(pending>0?"BALANCE BEFORE REVIEW":"BALANCE DUE",74,902,12,"#a6ddd4");
+        label(money(dueGuest(o)),720,926,32,"#ffffff",true,700,380);
+        if(pending>0) label("Pending "+money(pending)+" — verify before collecting.",74,944,12,"#ffffff",false,400,650);
+      }
+    } else if (price) {
+      label("Payment summary on final page.",52,852,14,sub,false,400);
     }
-    const tall = stays.slice(n * 6, n * 6 + 6).length > (price ? 3 : 4);
     c.save();
-    if (!tall) {
-      c.globalAlpha = 0.65;
-      c.drawImage(sky, 52, price ? 739 : 794, 690, 151);
-    } else {
-      c.globalAlpha = 0.72;
-      c.drawImage(sky, 403, 968, 340, 74);
-    }
+    c.globalAlpha=0.72;
+    c.drawImage(sky,403,968,340,74);
     c.restore();
     label("RiverGate Residence", 52, 995, 16, green);
     label("Ho Chi Minh City  /  Vietnam", 52, 1021, 14, sub, false, 400);
@@ -276,8 +269,8 @@ async function make(o: Order, price: boolean) {
   canvas.width = 0;
   return documentBlob(images);
 }
-export function Confirmation({ o, dirty }: { o: Order; dirty: boolean }) {
-  const [price, P] = useState(false),
+export function Confirmation({ o, dirty, rooms, pending }: { o: Order; dirty: boolean; rooms: Unit[]; pending: number }) {
+  const [price, P] = useState(true),
     [busy, B] = useState(false),
     [error, E] = useState(false);
   async function download() {
@@ -285,7 +278,7 @@ export function Confirmation({ o, dirty }: { o: Order; dirty: boolean }) {
     B(true);
     E(false);
     try {
-      const file = await make(o, price),
+      const file = await make(o, price, rooms, pending),
         a = document.createElement("a");
       a.href = URL.createObjectURL(file);
       a.download = "REM-" + o.id + ".pdf";
@@ -313,7 +306,7 @@ export function Confirmation({ o, dirty }: { o: Order; dirty: boolean }) {
         >
           <path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5" />
         </svg>
-        {busy ? "Đang tạo PDF…" : "PDF xác nhận · EN"}
+        {busy ? "Đang tạo PDF…" : "PDF xác nhận / Bill · EN"}
       </button>
       <label>
         <input
@@ -322,7 +315,7 @@ export function Confirmation({ o, dirty }: { o: Order; dirty: boolean }) {
           onChange={(e) => P(e.target.checked)}
           disabled={busy}
         />
-        Kèm tổng giá
+        Kèm chi tiết thanh toán
       </label>
       {dirty && <small>Lưu đơn trước khi tải PDF.</small>}
       {error && (
