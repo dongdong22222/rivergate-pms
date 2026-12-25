@@ -169,8 +169,10 @@ export async function POST(req: Request) {
         guard(archive?!o.testTrash:!!o.testTrash,"Trạng thái đơn đã thay đổi.");
         guard((o.testTrash?.branch||orderBranch(o,all.rooms))===p.branch,"Sai chi nhánh.");
         const problem=blocked(all,o);guard(!problem,problem);
-        guard(!archive||!summary(all,o).finance||p.confirmFinance===true,"Cần xác nhận phiếu thu/chi và tiền test.");
-        return {kind:"orders",k:o.id,body:archive?{...o,testTrash:mark}:original(o)};
+        const detail=summary(all,o);
+        guard(!archive||!detail.finance||p.confirmFinance===true,"Cần xác nhận phiếu thu/chi và tiền test.");
+        guard(!archive||!detail.stayTest||p.confirmStay===true,"Cần xác nhận lưu trú chỉ là test và chưa khai báo thật ra bên ngoài.");
+        return {kind:"orders",k:o.id,body:archive?{...o,testTrash:{...mark,...(detail.stayTest?{confirmStay:true}:{}),...(detail.finance?{confirmFinance:true}:{})}}:original(o)};
       });
       const replacements=new Map(changes.map(x=>[x.k,x.body]));
       const next=unpack((state.rows as Row[]).map(r=>r.kind==="orders"&&replacements.has(r.k)?{...r,body:replacements.get(r.k)}:r));
