@@ -1,0 +1,118 @@
+.tm .agents70 .m72 {
+  margin: 14px 0;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.m72head,
+.m72tools,
+.m72edit label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.m72head {
+  justify-content: space-between;
+}
+.m72head strong {
+  background: var(--r71-wash);
+  color: var(--r71-dark);
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+.m72row,
+.m72checks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.m72row > div {
+  padding: 12px;
+  background: var(--r71-canvas);
+  border-radius: 10px;
+  color: var(--r71-muted);
+  font-size: 12px;
+}
+.m72row b {
+  display: block;
+  color: var(--r71-ink);
+  margin-top: 4px;
+  font-size: 14px;
+}
+.tm .agents70 .m72 button {
+  background: white;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--r71-accent);
+  width: fit-content;
+  min-height: 38px;
+}
+.tm .agents70 .m72tools button:first-child,
+.tm .agents70 .m72edit > button {
+  color: white;
+  background: var(--r71-accent);
+}
+.tm .agents70 .m72 .m72stop {
+  color: #9a2939;
+  border-color: #efc4c9;
+}
+.m72 small,
+.m72 summary {
+  font-size: 12px;
+  color: var(--r71-muted);
+}
+.m72 summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 6px;
+}
+.m72 details {
+  border-top: 1px solid var(--r71-line);
+  padding-top: 5px;
+}
+.m72 details p {
+  padding: 6px 0;
+}
+.m72edit {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  background: var(--r71-canvas);
+  border-radius: 12px;
+}
+.tm .agents70 .m72 [role="alert"] {
+  background: #fff1df;
+  color: #814a13;
+  border-radius: 8px;
+  padding: 10px;
+}
+.m72 input,
+.m72 select {
+  max-width: 100%;
+}
+.m72 input[type="checkbox"] {
+  height: 17px;
+  width: 17px;
+}
+@media (max-width: 850px) {
+  .m72row,
+  .m72checks {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tm .agents70 .m72 {
+    padding: 12px;
+  }
+  .m72tools {
+    gap: 6px;
+  }
+  .tm .agents70 .m72tools button {
+    flex: 1 1 auto;
+  }
+  .m72edit label {
+    gap: 5px;
+    font-size: 12px;
+  }
+}

@@ -1,135 +1,936 @@
 "use client";
-import {useEffect,useState} from "react";
-import {notify} from "./notify";
-import {expectedNet} from "./commission";
-import {db} from "../../Access";
-import {BRANCH_NAMES,type Branch} from "../branches";
-import {HORIZON,PRICING_ENGINE,defaults,validatePolicy,largeRoom,priceDraftEligible,unknownStockLabel,type Policy,type Run,type Proposal,type References} from "./autopilotModel";
-import {PRICE_ROOMS,dateAdd,fromEntry} from "./priceModel";
-type State={policy:Policy;runs:Run[];cronConfigured:boolean;scheduleReady?:boolean;duplicate?:boolean};
-const money=(v:number|null)=>v===null?"—":v.toLocaleString("vi-VN")+" ₫";
-const fmt=(s:string)=>new Date(s).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short"});
-const label=(r:string)=>r==="Studio sofa"?"Studio Sofa Bed":r;
-async function action(branch:Branch,op:string,policy?:Policy,signal?:AbortSignal,references?:References):Promise<State>{
- const token=(await db().auth.getSession()).data.session?.access_token;
- if(!token)throw Error("Phiên đăng nhập hết hạn.");
- const r=await fetch("/api/price-autopilot",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({op,branch,policy,references}),signal:signal??AbortSignal.timeout(65000)});
- const x=await r.json();if(!r.ok)throw Error(x.error||"Không lấy được Autopilot.");
- if(!validatePolicy(x.policy)||!Array.isArray(x.runs))throw Error("Kết quả chưa hợp lệ.");
- return x;
-}
-const ext="lmcllpbmnlgkhlanggpjcdkibiklcikm";
-function sendAuto(actor:string,body:object,branch:Branch):Promise<{note?:string;accepted?:boolean;verified?:boolean;unchanged?:boolean;count?:number;skipped?:number}>{
- return new Promise((resolve,reject)=>{
-  if(window.location.origin!=="https://rivergate-pms.vercel.app"){reject(Error("Mở REM chính thức để tự gửi."));return}
-  const rt=(globalThis as any).chrome?.runtime;
-  if(!rt?.sendMessage){reject(Error("Cần tiện ích REM Giá OTA V2.1."));return}
-  const timer=setTimeout(()=>reject(Error("Chưa rõ kết quả tự gửi. Kiểm tra Noburi.")),85000);
-  try{rt.sendMessage(branch==="rem"?"agmpbhbckennmlibeganfdfoccdpaini":ext,{v:branch==="rem"?41:32,cmd:branch==="rem"?"remAutoRates":"autoRates",actor,branch,...body},(r:any)=>{clearTimeout(timer);if(rt.lastError||!r)reject(Error("Chưa kết nối tiện ích giá đúng chi nhánh."));else resolve(r)})}catch{clearTimeout(timer);reject(Error("Chưa kết nối tiện ích."))}
- });
-}
-export default function Autopilot({branch,today,actor,onApply,draftRefs}:{branch:Branch;today:string;actor:string;onApply:(rows:Proposal[])=>void;draftRefs:References}){
- const [autoStatus,setAutoStatus]=useState("");
- const [data,setData]=useState<State|null>(null),[policy,setPolicy]=useState<Policy>(defaults),[busy,setBusy]=useState("load"),[error,setError]=useState(""),[notice,setNotice]=useState(""),[expanded,setExpanded]=useState(false),[span,setSpan]=useState(10),[offset,setOffset]=useState(0),[filter,setFilter]=useState<"all"|"large"|"small">(branch==="rem"?"large":"all");
- useEffect(()=>{
-  const ac=new AbortController();action(branch,"status",undefined,ac.signal).then(v=>{if(!ac.signal.aborted){setData(v);setPolicy(validatePolicy(v.policy)!)}}).catch(e=>{if(!ac.signal.aborted)setError(e.message)}).finally(()=>{if(!ac.signal.aborted)setBusy("")});
-  return ()=>ac.abort();
- },[branch]);
- async function submit(op:"status"|"save"|"run"){
-  if(busy)return;
-  setBusy(op);setError("");setNotice("");
-  try{
-   const v=await action(branch,op,op==="save"?policy:undefined,undefined,op==="run"?draftRefs:undefined);setData(v);setPolicy(validatePolicy(v.policy)!);
-   if(op==="save")setNotice("Đã lưu cấu hình riêng của "+BRANCH_NAMES[branch]+".");
-   if(op==="run"){
-    const latest=v.runs.find(r=>r.status==="done");
-    const n=latest?.proposals.filter(r=>r.price!==null).length??0;
-    setNotice(v.duplicate?"Đã có lần chạy thủ công trong 5 phút này. Hiển thị kết quả gần nhất.":n?"Đã tạo "+n+" giá đề xuất. Chưa gửi OTA.":"Đã phân tích nhưng chưa đủ dữ liệu giá hoặc đã đủ sức chứa; không gửi OTA.");
-   }
-  }catch(e){setError(e instanceof Error?e.message:"Chưa hoàn thành.")}finally{setBusy("")}
- }
- const last=data?.runs[0],run=data?.runs.find(x=>x.status==="done");
- const rows=run?.proposals.filter(p=>p.date>=today&&p.date<dateAdd(today,HORIZON))||[];
- const valid=rows.filter(x=>x.price!==null);
- const visibleRooms=PRICE_ROOMS.filter(r=>filter==="all"||(filter==="large"?largeRoom(r):!largeRoom(r)));
- const visibleRows=rows.filter(x=>visibleRooms.includes(x.room));
- const safe=visibleRows.filter(x=>x.price!==null&&priceDraftEligible(x.room,x.demand));
- const host=valid.filter(x=>x.demand.capacity===0&&largeRoom(x.room)).length;
- const priceOnly=safe.filter(x=>x.demand.capacity===0).length;
- const days=Array.from({length:Math.min(span,HORIZON-offset)},(_,i)=>dateAdd(today,offset+i));
- const rangeFmt=(d:string)=>d.slice(8)+"/"+d.slice(5,7);
- const lastCron=data?.runs.find(r=>r.trigger==="cron"&&r.status==="done");
- const partial=!!run&&rows.length<PRICE_ROOMS.length*HORIZON;
- const dirty=!!data&&JSON.stringify(policy)!==JSON.stringify(validatePolicy(data.policy));
- // The server schedules all pricing work independently. Refresh this display only while visible.
- useEffect(()=>{
-  if(busy||dirty||!data?.policy.enabled)return;
-  let ac:AbortController|null=null;
-  const timer=setInterval(()=>{
-   if(document.visibilityState!=="visible"||ac)return;
-   ac=new AbortController();
-   const signal=ac.signal;
-   action(branch,"status",undefined,signal).then(v=>{if(!signal.aborted){setData(v);setPolicy(validatePolicy(v.policy)!);}}).catch(()=>{}).finally(()=>{ac=null});
-  },60000);
-  return ()=>{clearInterval(timer);ac?.abort()};
- },[branch,busy,dirty,data?.policy.enabled]);
- // Monitor the Refined authenticated page, not proof of an OTA connection.
- useEffect(()=>{
-  if(!data)return;
-  const enabled=!!data.policy.enabled&&!!data.policy.autoSend;
-  const beat=()=>{void notify(branch,enabled,true)};
-  beat();const timer=setInterval(beat,60000);return ()=>clearInterval(timer);
- },[branch,data?.policy.enabled,data?.policy.autoSend]);
- // Only publish current, compatible and fresh plans while the authenticated Refined pricing view is open.
- useEffect(()=>{
-  if(busy||dirty||!data?.policy.enabled||!data.policy.autoSend||!run?.finished_at||run.policy?._ap31?.engine!==PRICING_ENGINE)return;
-  const saved=validatePolicy(data.policy),used=validatePolicy(run.policy);
-  if(!saved||JSON.stringify(saved)!==JSON.stringify(used))return;
-  const plan=run.proposals.flatMap(p=>{
-   const floor=saved.floors[p.room],item=p.price!==null&&fromEntry("refined","expedia",p.price);
-   return floor&&item&&p.price!==null&&p.price>=floor&&p.basis!=="AI tìm giá công khai"&&p.date>=today&&p.date<dateAdd(today,HORIZON)&&priceDraftEligible(p.room,p.demand)&&(branch!=="rem"||p.demand.capacity>0)
-    ?[{room:p.room,date:p.date,rate:branch==="rem"?Math.ceil(p.price/.6):item.base,capacity:p.demand.capacity,booked:p.demand.assigned+p.demand.pending}]:[];
+import { useEffect, useState } from "react";
+import { agents } from "../agents/service";
+import { notify } from "./notify";
+import { expectedNet } from "./commission";
+import { db } from "../../Access";
+import { BRANCH_NAMES, type Branch } from "../branches";
+import {
+  HORIZON,
+  PRICING_ENGINE,
+  defaults,
+  validatePolicy,
+  largeRoom,
+  priceDraftEligible,
+  unknownStockLabel,
+  type Policy,
+  type Run,
+  type Proposal,
+  type References,
+} from "./autopilotModel";
+import { PRICE_ROOMS, dateAdd, fromEntry } from "./priceModel";
+type State = {
+  policy: Policy;
+  runs: Run[];
+  cronConfigured: boolean;
+  scheduleReady?: boolean;
+  duplicate?: boolean;
+};
+const money = (v: number | null) =>
+  v === null ? "—" : v.toLocaleString("vi-VN") + " ₫";
+const fmt = (s: string) =>
+  new Date(s).toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    dateStyle: "short",
+    timeStyle: "short",
   });
-  if(!plan.length){setAutoStatus("Không có ô đủ giá sàn và điều kiện tự gửi.");return}
-  const floors=Object.fromEntries(Object.entries(saved.floors).flatMap(([r,v])=>{const d=fromEntry("refined","expedia",v);return d?[[r,branch==="rem"?Math.ceil(v/.6):d.base]]:[]}));
-  let stopped=false,inFlight=false;
-  const tick=async()=>{
-   if(stopped||inFlight||Date.now()-Date.parse(run.finished_at!)>3600000)return;
-   inFlight=true;
-   try{
-    const r=await sendAuto(actor,{runId:run.id,finished:Date.parse(run.finished_at!),rows:plan,floors,down:saved.down,up:saved.up},branch);
-    if(stopped)return;
-    if(r.verified&&r.count)void notify(branch,true,true,[{id:run.id,kind:"price",count:r.count}]);
-    else if(r.note&&r.note!=="autoApprove")void notify(branch,true,true,[{id:run.id+":error",kind:"error"}]);
-    setAutoStatus(r.note==="autoApprove"?"Bật tự gửi đúng chi nhánh trong tiện ích Chrome.":r.note==="check"||r.note==="uncertain"?"Tự gửi đã dừng: cần kiểm tra giá tại Noburi.":r.note?"Chưa gửi: "+r.note:r.verified?"Đã gửi "+r.count+" ô; giá gốc đọc lại khớp. Chờ OTA.":r.unchanged?"Không có thay đổi đủ điều kiện; bỏ qua "+r.skipped+" ô.":"Đã tiếp nhận; kiểm tra Noburi.");
-   }catch(e){if(!stopped){void notify(branch,true,true,[{id:run.id+":error",kind:"error"}]);setAutoStatus(e instanceof Error?e.message:"Chưa kết nối.")}}
-   finally{inFlight=false}
-  };
-  void tick();const timer=setInterval(tick,60000);return ()=>{stopped=true;clearInterval(timer)};
- },[branch,actor,today,busy,dirty,data?.policy,run]);
- const lastStatus=last?.status==="running"?(Date.now()-Date.parse(last.started_at)>120000?"Chưa hoàn tất · chờ khung tiếp theo":"Đang tính"):last?.status==="done"?"Hoàn thành":last?"Lỗi":"Chưa chạy";
- return <section className="p26-panel ap30" aria-label="Revenue Autopilot">
-  <div className="ap30-head"><div><div className="ap30-eyebrow">REVENUE AUTOPILOT</div><h2>AI quản lý giá 30 ngày</h2><p>{rangeFmt(today)} – {rangeFmt(dateAdd(today,HORIZON-1))} · {BRANCH_NAMES[branch]} · tự lưu kế hoạch giá trên máy chủ</p></div><div className="ap30-actions"><span className="ap30-lock">{data?.policy.autoSend?"Tự gửi · Chrome":"Chưa tự đẩy OTA"}</span><button disabled={!!busy} onClick={()=>submit("status")}>{busy==="status"?"Đang tải…":"↻ Làm mới"}</button><button className="p26-primary" disabled={!!busy||!data||dirty} onClick={()=>submit("run")}>{busy==="run"?"Đang phân tích…":"Tạo đề xuất ngay"}</button></div></div>
-  <div className="ap30-kpis"><div><small>Lịch tự động</small><strong>{data?.policy.enabled?data.cronConfigured?data.scheduleReady?"Đã cài lịch 5 phút":"Cần cài lịch 5 phút":"Thiếu khóa lịch":data?"Tạm dừng":"—"}</strong><span>{lastCron?"Tự chạy "+fmt(lastCron.started_at):"Kiểm tra thay đổi mỗi 5 phút"}</span></div><div><small>Kế hoạch 30 ngày có giá</small><strong>{run?valid.length+"/"+(PRICE_ROOMS.length*HORIZON):"—"}</strong><span>{host?host+" ô 2PN/3PN chỉ lập giá":"Chỉ đề xuất, chưa đăng bán"}</span></div><div><small>Tra thị trường AI</small><strong>{data?.policy.market?"1 lần/ngày":"Tắt"}</strong><span>Dùng chung hai chi nhánh · có phí API</span></div><div><small>Lần chạy gần nhất</small><strong>{lastStatus}</strong><span>{last?fmt(last.started_at):"Chưa có nhật ký"}</span></div></div>
-  {data?.policy.autoSend&&<div className="p26-message p26-warn">Tự gửi: {autoStatus||"Chờ kế hoạch mới đủ điều kiện."} · Giữ trang Giá OTA của chi nhánh mở.</div>}
-  {error&&<div role="alert" className="p26-message p26-warn">{error}</div>}{notice&&<div role="status" className="p26-message p26-success">{notice}</div>}
-  <div className="ap30-settings"><div className="ap30-settinghead"><div><h3>Quy tắc vận hành</h3><p>Giới hạn tính trên giá tham chiếu gốc, không giảm cộng dồn mỗi lần chạy.</p></div><button onClick={()=>setExpanded(v=>!v)}>{expanded?"Thu gọn":"Cấu hình"}</button></div>
-   {expanded&&<><div className="ap30-form">
-    <label className="ap30-switch"><input type="checkbox" checked={policy.enabled} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,enabled:e.target.checked})}/><span><b>Tự cập nhật kế hoạch giá</b><small>Kiểm tra đơn/đổi lịch mỗi 5 phút, không cần mở REM. Chỉ gửi nếu bật chế độ tự gửi của chi nhánh.</small></span></label>
-    <label className="ap30-switch"><input type="checkbox" checked={policy.market} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,market:e.target.checked})}/><span><b>Tự tra giá thị trường bằng AI</b><small>1 lần/ngày toàn hệ thống, tìm giá có nguồn trong 30 ngày, không bịa giá.</small></span></label>
-    {<label className="ap30-switch"><input type="checkbox" checked={!!policy.autoSend} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,autoSend:e.target.checked})}/><span><b>Tự gửi giá chi nhánh qua Chrome</b><small>Chỉ ô có giá sàn, tham chiếu nội bộ, tồn Noburi còn và mức thay đổi trong giới hạn. Giữ màn hình này mở và bật tự gửi trong tiện ích.</small></span></label>}
-    {<label className="ap30-switch"><input type="checkbox" checked={!!policy.sellout} disabled={!data||!!busy} onChange={e=>setPolicy({...policy,sellout:e.target.checked})}/><span><b>Auto Sell-Out · xả phòng hôm nay</b><small>10h–22h, giảm dần từ mốc ổn định, theo công suất; giữ giá sàn và giới hạn giảm bên dưới. Không mở bán.</small></span></label>}
-    <label className="p26-field">Giảm tối đa (%)<input type="number" min="0" max="30" value={policy.down} disabled={!!busy} onChange={e=>setPolicy({...policy,down:Math.max(0,Math.min(30,Math.trunc(+e.target.value)||0))})}/></label>
-    <label className="p26-field">Tăng tối đa (%)<input type="number" min="0" max="30" value={policy.up} disabled={!!busy} onChange={e=>setPolicy({...policy,up:Math.max(0,Math.min(30,Math.trunc(+e.target.value)||0))})}/></label>
-   </div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá tham chiếu dự phòng (khách thấy / đêm)</h3><p>Khi thiếu dữ liệu, lần tạo đề xuất sẽ lưu một lần giá trung vị theo hạng từ bản nháp hiện có nếu chưa đặt. Không lấy giá đề xuất mới làm giá gốc.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Tham chiếu {label(r)} (₫)<input type="text" inputMode="numeric" placeholder={draftRefs[r]?"Bản nháp: "+draftRefs[r]?.toLocaleString("vi-VN"):"Tự dùng đơn PMS"} value={policy.references[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),references={...policy.references};if(n)references[r]=n;else delete references[r];setPolicy({...policy,references})}}/></label>)}</div><div className="ap30-settinghead" style={{marginTop:16}}><div><h3>Giá sàn Public (giá khách Expedia / đêm)</h3><p>Nhập riêng từng hạng. Không tự gửi khi chưa có sàn.</p></div></div><div className="ap30-floors">{PRICE_ROOMS.map(r=><label className="p26-field" key={r}>Giá sàn {label(r)} (₫)<input type="text" inputMode="numeric" placeholder="Chưa đặt" value={policy.floors[r]?.toLocaleString("vi-VN")||""} disabled={!!busy} onChange={e=>{const n=Number(e.target.value.replace(/[^0-9]/g,"").slice(0,8)),floors={...policy.floors};if(n)floors[r]=n;else delete floors[r];setPolicy({...policy,floors})}}/></label>)}</div><div className="p26-bulkfoot"><span>Giá sàn tùy chọn cho đề xuất. Tự gửi bỏ qua hạng chưa có giá sàn và ô hết tồn hoặc đóng bán.</span><button className="p26-primary" disabled={!data||!!busy||!dirty||!validatePolicy(policy)} onClick={()=>submit("save")}>{busy==="save"?"Đang lưu…":"Lưu cấu hình"}</button></div></>}
-  </div>
-  {run?<><div className="ap30-settinghead"><div><h3>Kế hoạch giá tự động · 30 ngày</h3><p>{fmt(run.started_at)} · {run.market?.status||"Dùng giá PMS và tham chiếu; không tra web."}</p></div><button className="p26-primary" disabled={!safe.length||!!busy} onClick={()=>{onApply(safe)}}>Chép {safe.length} giá vào bản nháp</button></div>
-   {partial&&<div className="p26-message p26-warn">Kết quả cũ chưa đủ 30 ngày. Tạo đề xuất ngay hoặc đợi lịch tự động làm mới.</div>}
-   <div className="ap31-range"><div className="ap31-types" role="group" aria-label="Lọc hạng đề xuất">{([["all","Tất cả hạng"],["large","2PN & 3PN"],["small","Studio & Sofa Bed"]] as const).map(([v,t])=><button key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{t}</button>)}</div><span>{safe.length} giá có thể chép{priceOnly?" · "+priceOnly+" ô chỉ lập giá":""}. Chép sẽ thay giá bản nháp ở các ô này.</span></div>
-   <div className="ap31-range"><span><strong>{rangeFmt(days[0])} – {rangeFmt(days[days.length-1])}</strong> · {visibleRows.length}/{visibleRooms.length*HORIZON} ô đã tính</span><div><button aria-label="Khoảng giá trước" disabled={offset===0} onClick={()=>setOffset(o=>Math.max(0,o-span))}>←</button>{[10,30].map(n=><button key={n} aria-pressed={span===n} onClick={()=>{setSpan(n);setOffset(0)}}>{n} ngày</button>)}<button aria-label="Khoảng giá sau" disabled={offset+span>=HORIZON} onClick={()=>setOffset(o=>Math.min(HORIZON-1,o+span))}>→</button></div></div>
-   <div className="ap30-grid"><table style={{minWidth:Math.max(1040,125+days.length*140)}}><thead><tr><th>Hạng căn</th>{days.map(d=><th key={d}>{d.slice(8)}/{d.slice(5,7)}{rows.find(p=>p.date===d)?.season&&<small style={{display:"block",color:"#9e651d",marginTop:4}}>{rows.find(p=>p.date===d)?.season?.name}</small>}</th>)}</tr></thead><tbody>{visibleRooms.map(r=><tr key={r}><th>{label(r)}</th>{days.map(d=>{const x=rows.find(p=>p.room===r&&p.date===d);return <td key={d} className={x?.price!=null?(x.demand.capacity?"ap30-has":"ap30-host"):""} title={x?.reason}><small>{x?.demand.capacity?x.demand.assigned+x.demand.pending+"/"+x.demand.capacity+" xếp/chờ":x?unknownStockLabel(branch,r):"—"}</small><b>{money(x?.price??null)}</b>{x?.price!=null&&<small>Nhận ~ {money(expectedNet(x.price))}</small>}{x?.price!=null&&x.base!=null&&<small className={x.price>x.base?"ap31-up":x.price<x.base?"ap31-down":""}>{x.price>=x.base?"+":""}{Math.round((x.price/x.base-1)*100)}% so với tham chiếu</small>}<small>{x?.price!=null?x.basis:"Không đề xuất"}</small>{x?.event&&<a href={x.event.url} target="_blank" rel="noopener noreferrer">Sự kiện: {x.event.name}</a>}{x?.quote&&<a href={x.quote.url} target="_blank" rel="noopener noreferrer">Nguồn AI</a>}{x?.reason&&<small className="ap30-reason">{x.reason}</small>}</td>})}</tr>)}</tbody></table></div>
-   <p className="ap30-note">Thực nhận ước tính = giá khách × 80% (hoa hồng 20%, chưa trừ chi phí khác); không cộng phí lặp lại vào giá public. Kế hoạch tự lưu trên máy chủ; không tự ghi đè bản nháp thủ công; chế độ tự gửi Refined cần Chrome và giá sàn. Nguồn: Gross PMS, giá tham chiếu đã lưu hoặc giá AI có nguồn; không phải giá OTA hiện hành. Thiếu giá thị trường vẫn tính từ dữ liệu nội bộ nếu có. Công suất chỉ tính nội bộ và đơn chờ; 2PN/3PN chưa rõ tồn vẫn có thể chép giá vào bản nháp, không mở bán hay thay đổi tồn. Không đảm bảo đầy phòng hoặc mức lợi nhuận.</p>
-  </>:<div className="ap30-empty">{busy?"Đang tải dữ liệu…":"Chưa có kết quả. Bấm Tạo đề xuất ngay để chạy lần đầu, không cần nhập bảng giá."}</div>}
-  {!!data?.runs.length&&<details className="ap30-log"><summary>Nhật ký chạy gần đây</summary>{data.runs.map(r=><div key={r.id}><span>{fmt(r.started_at)} · {r.trigger==="cron"?"Tự động":"Thủ công"}</span><b>{r.status==="done"?"Hoàn thành":r.status==="error"?"Lỗi":"Đang/chưa hoàn tất"}</b><span>{r.message}</span></div>)}</details>}
- </section>
+const label = (r: string) => (r === "Studio sofa" ? "Studio Sofa Bed" : r);
+async function action(
+  branch: Branch,
+  op: string,
+  policy?: Policy,
+  signal?: AbortSignal,
+  references?: References,
+): Promise<State> {
+  const token = (await db().auth.getSession()).data.session?.access_token;
+  if (!token) throw Error("Phiên đăng nhập hết hạn.");
+  const r = await fetch("/api/price-autopilot", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+    },
+    body: JSON.stringify({ op, branch, policy, references }),
+    signal: signal ?? AbortSignal.timeout(65000),
+  });
+  const x = await r.json();
+  if (!r.ok) throw Error(x.error || "Không lấy được Autopilot.");
+  if (!validatePolicy(x.policy) || !Array.isArray(x.runs))
+    throw Error("Kết quả chưa hợp lệ.");
+  return x;
+}
+const ext = "lmcllpbmnlgkhlanggpjcdkibiklcikm";
+function sendAuto(
+  actor: string,
+  body: object,
+  branch: Branch,
+): Promise<{
+  note?: string;
+  accepted?: boolean;
+  verified?: boolean;
+  unchanged?: boolean;
+  count?: number;
+  skipped?: number;
+}> {
+  return new Promise((resolve, reject) => {
+    if (window.location.origin !== "https://rivergate-pms.vercel.app") {
+      reject(Error("Mở REM chính thức để tự gửi."));
+      return;
+    }
+    const rt = (globalThis as any).chrome?.runtime;
+    if (!rt?.sendMessage) {
+      reject(Error("Cần tiện ích REM Giá OTA V2.1."));
+      return;
+    }
+    const timer = setTimeout(
+      () => reject(Error("Chưa rõ kết quả tự gửi. Kiểm tra Noburi.")),
+      85000,
+    );
+    try {
+      rt.sendMessage(
+        branch === "rem" ? "agmpbhbckennmlibeganfdfoccdpaini" : ext,
+        {
+          v: branch === "rem" ? 41 : 32,
+          cmd: branch === "rem" ? "remAutoRates" : "autoRates",
+          actor,
+          branch,
+          ...body,
+        },
+        (r: any) => {
+          clearTimeout(timer);
+          if (rt.lastError || !r)
+            reject(Error("Chưa kết nối tiện ích giá đúng chi nhánh."));
+          else resolve(r);
+        },
+      );
+    } catch {
+      clearTimeout(timer);
+      reject(Error("Chưa kết nối tiện ích."));
+    }
+  });
+}
+export default function Autopilot({
+  branch,
+  today,
+  actor,
+  onApply,
+  draftRefs,
+}: {
+  branch: Branch;
+  today: string;
+  actor: string;
+  onApply: (rows: Proposal[]) => void;
+  draftRefs: References;
+}) {
+  const [autoStatus, setAutoStatus] = useState("");
+  const [data, setData] = useState<State | null>(null),
+    [policy, setPolicy] = useState<Policy>(defaults),
+    [busy, setBusy] = useState("load"),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [expanded, setExpanded] = useState(false),
+    [span, setSpan] = useState(10),
+    [offset, setOffset] = useState(0),
+    [filter, setFilter] = useState<"all" | "large" | "small">(
+      branch === "rem" ? "large" : "all",
+    );
+  useEffect(() => {
+    const ac = new AbortController();
+    action(branch, "status", undefined, ac.signal)
+      .then((v) => {
+        if (!ac.signal.aborted) {
+          setData(v);
+          setPolicy(validatePolicy(v.policy)!);
+        }
+      })
+      .catch((e) => {
+        if (!ac.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setBusy("");
+      });
+    return () => ac.abort();
+  }, [branch]);
+  async function submit(op: "status" | "save" | "run") {
+    if (busy) return;
+    setBusy(op);
+    setError("");
+    setNotice("");
+    try {
+      const v = await action(
+        branch,
+        op,
+        op === "save" ? policy : undefined,
+        undefined,
+        op === "run" ? draftRefs : undefined,
+      );
+      setData(v);
+      setPolicy(validatePolicy(v.policy)!);
+      if (op === "save")
+        setNotice("Đã lưu cấu hình riêng của " + BRANCH_NAMES[branch] + ".");
+      if (op === "run") {
+        const latest = v.runs.find((r) => r.status === "done");
+        const n = latest?.proposals.filter((r) => r.price !== null).length ?? 0;
+        setNotice(
+          v.duplicate
+            ? "Đã có lần chạy thủ công trong 5 phút này. Hiển thị kết quả gần nhất."
+            : n
+              ? "Đã tạo " + n + " giá đề xuất. Chưa gửi OTA."
+              : "Đã phân tích nhưng chưa đủ dữ liệu giá hoặc đã đủ sức chứa; không gửi OTA.",
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Chưa hoàn thành.");
+    } finally {
+      setBusy("");
+    }
+  }
+  const last = data?.runs[0],
+    run = data?.runs.find((x) => x.status === "done");
+  const rows =
+    run?.proposals.filter(
+      (p) => p.date >= today && p.date < dateAdd(today, HORIZON),
+    ) || [];
+  const valid = rows.filter((x) => x.price !== null);
+  const visibleRooms = PRICE_ROOMS.filter(
+    (r) =>
+      filter === "all" || (filter === "large" ? largeRoom(r) : !largeRoom(r)),
+  );
+  const visibleRows = rows.filter((x) => visibleRooms.includes(x.room));
+  const safe = visibleRows.filter(
+    (x) => x.price !== null && priceDraftEligible(x.room, x.demand),
+  );
+  const host = valid.filter(
+    (x) => x.demand.capacity === 0 && largeRoom(x.room),
+  ).length;
+  const priceOnly = safe.filter((x) => x.demand.capacity === 0).length;
+  const days = Array.from(
+    { length: Math.min(span, HORIZON - offset) },
+    (_, i) => dateAdd(today, offset + i),
+  );
+  const rangeFmt = (d: string) => d.slice(8) + "/" + d.slice(5, 7);
+  const lastCron = data?.runs.find(
+    (r) => r.trigger === "cron" && r.status === "done",
+  );
+  const partial = !!run && rows.length < PRICE_ROOMS.length * HORIZON;
+  const dirty =
+    !!data &&
+    JSON.stringify(policy) !== JSON.stringify(validatePolicy(data.policy));
+  // The server schedules all pricing work independently. Refresh this display only while visible.
+  useEffect(() => {
+    if (busy || dirty || !data?.policy.enabled) return;
+    let ac: AbortController | null = null;
+    const timer = setInterval(() => {
+      if (
+        ac ||
+        (!data?.policy.autoSend && document.visibilityState !== "visible")
+      )
+        return;
+      ac = new AbortController();
+      const signal = ac.signal;
+      action(branch, "status", undefined, signal)
+        .then((v) => {
+          if (!signal.aborted) {
+            setData(v);
+            setPolicy(validatePolicy(v.policy)!);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          ac = null;
+        });
+    }, 60000);
+    return () => {
+      clearInterval(timer);
+      ac?.abort();
+    };
+  }, [branch, busy, dirty, data?.policy.enabled, data?.policy.autoSend]);
+  // Monitor the Refined authenticated page, not proof of an OTA connection.
+  useEffect(() => {
+    if (!data) return;
+    const enabled = !!data.policy.enabled && !!data.policy.autoSend;
+    const beat = () => {
+      void notify(branch, enabled, true);
+    };
+    beat();
+    const timer = setInterval(beat, 60000);
+    return () => clearInterval(timer);
+  }, [branch, data?.policy.enabled, data?.policy.autoSend]);
+  // Only publish current, compatible and fresh plans while the authenticated Refined pricing view is open.
+  useEffect(() => {
+    if (
+      busy ||
+      dirty ||
+      !data?.policy.enabled ||
+      !data.policy.autoSend ||
+      !run?.finished_at ||
+      run.policy?._ap31?.engine !== PRICING_ENGINE
+    )
+      return;
+    const saved = validatePolicy(data.policy),
+      used = validatePolicy(run.policy);
+    if (!saved || JSON.stringify(saved) !== JSON.stringify(used)) return;
+    const plan = run.proposals.flatMap((p) => {
+      const floor = saved.floors[p.room],
+        item = p.price !== null && fromEntry("refined", "expedia", p.price);
+      return floor &&
+        item &&
+        p.price !== null &&
+        p.price >= floor &&
+        p.basis !== "AI tìm giá công khai" &&
+        p.date >= today &&
+        p.date < dateAdd(today, HORIZON) &&
+        priceDraftEligible(p.room, p.demand) &&
+        (branch !== "rem" || p.demand.capacity > 0)
+        ? [
+            {
+              room: p.room,
+              date: p.date,
+              rate: branch === "rem" ? Math.ceil(p.price / 0.6) : item.base,
+              capacity: p.demand.capacity,
+              booked: p.demand.assigned + p.demand.pending,
+            },
+          ]
+        : [];
+    });
+    if (!plan.length) {
+      setAutoStatus("Không có ô đủ giá sàn và điều kiện tự gửi.");
+      return;
+    }
+    const floors = Object.fromEntries(
+      Object.entries(saved.floors).flatMap(([r, v]) => {
+        const d = fromEntry("refined", "expedia", v);
+        return d ? [[r, branch === "rem" ? Math.ceil(v / 0.6) : d.base]] : [];
+      }),
+    );
+    let stopped = false,
+      inFlight = false;
+    const tick = async () => {
+      if (
+        stopped ||
+        inFlight ||
+        Date.now() - Date.parse(run.finished_at!) > 3600000
+      )
+        return;
+      inFlight = true;
+      try {
+        let allowed = false;
+        try {
+          allowed =
+            (await agents<{ ok: boolean }>({ op: "gate", branch, id: run.id }))
+              .ok === true;
+        } catch (e) {
+          if (!stopped)
+            setAutoStatus(
+              e instanceof Error ? e.message : "Chưa xác minh trạng thái V7.2.",
+            );
+          return;
+        }
+        if (!allowed || stopped) return;
+        const r = await navigator.locks.request(
+          "rem72-price-" + branch,
+          { ifAvailable: true },
+          async (lock) => {
+            if (!lock || stopped) return null;
+            return sendAuto(
+              actor,
+              {
+                runId: run.id,
+                finished: Date.parse(run.finished_at!),
+                rows: plan,
+                floors,
+                down: saved.down,
+                up: saved.up,
+              },
+              branch,
+            );
+          },
+        );
+        if (!r) return;
+        if (stopped) return;
+        if (r.verified && r.count)
+          void notify(branch, true, true, [
+            { id: run.id, kind: "price", count: r.count },
+          ]);
+        else if (r.note && r.note !== "autoApprove")
+          void notify(branch, true, true, [
+            { id: run.id + ":error", kind: "error" },
+          ]);
+        setAutoStatus(
+          r.note === "autoApprove"
+            ? "Bật tự gửi đúng chi nhánh trong tiện ích Chrome."
+            : r.note === "check" || r.note === "uncertain"
+              ? "Tự gửi đã dừng: cần kiểm tra giá tại Noburi."
+              : r.note
+                ? "Chưa gửi: " + r.note
+                : r.verified
+                  ? "Đã gửi " + r.count + " ô; giá gốc đọc lại khớp. Chờ OTA."
+                  : r.unchanged
+                    ? "Không có thay đổi đủ điều kiện; bỏ qua " +
+                      r.skipped +
+                      " ô."
+                    : "Đã tiếp nhận; kiểm tra Noburi.",
+        );
+      } catch (e) {
+        if (!stopped) {
+          void notify(branch, true, true, [
+            { id: run.id + ":error", kind: "error" },
+          ]);
+          setAutoStatus(e instanceof Error ? e.message : "Chưa kết nối.");
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 60000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [branch, actor, today, busy, dirty, data?.policy, run]);
+  const lastStatus =
+    last?.status === "running"
+      ? Date.now() - Date.parse(last.started_at) > 120000
+        ? "Chưa hoàn tất · chờ khung tiếp theo"
+        : "Đang tính"
+      : last?.status === "done"
+        ? "Hoàn thành"
+        : last
+          ? "Lỗi"
+          : "Chưa chạy";
+  return (
+    <section className="p26-panel ap30" aria-label="Revenue Autopilot">
+      <div className="ap30-head">
+        <div>
+          <div className="ap30-eyebrow">REVENUE AUTOPILOT</div>
+          <h2>AI quản lý giá 30 ngày</h2>
+          <p>
+            {rangeFmt(today)} – {rangeFmt(dateAdd(today, HORIZON - 1))} ·{" "}
+            {BRANCH_NAMES[branch]} · tự lưu kế hoạch giá trên máy chủ
+          </p>
+        </div>
+        <div className="ap30-actions">
+          <span className="ap30-lock">
+            {data?.policy.autoSend ? "Tự gửi · Chrome" : "Chưa tự đẩy OTA"}
+          </span>
+          <button disabled={!!busy} onClick={() => submit("status")}>
+            {busy === "status" ? "Đang tải…" : "↻ Làm mới"}
+          </button>
+          <button
+            className="p26-primary"
+            disabled={!!busy || !data || dirty}
+            onClick={() => submit("run")}
+          >
+            {busy === "run" ? "Đang phân tích…" : "Tạo đề xuất ngay"}
+          </button>
+        </div>
+      </div>
+      <div className="ap30-kpis">
+        <div>
+          <small>Lịch tự động</small>
+          <strong>
+            {data?.policy.enabled
+              ? data.cronConfigured
+                ? data.scheduleReady
+                  ? "Đã cài lịch 5 phút"
+                  : "Cần cài lịch 5 phút"
+                : "Thiếu khóa lịch"
+              : data
+                ? "Tạm dừng"
+                : "—"}
+          </strong>
+          <span>
+            {lastCron
+              ? "Tự chạy " + fmt(lastCron.started_at)
+              : "Kiểm tra thay đổi mỗi 5 phút"}
+          </span>
+        </div>
+        <div>
+          <small>Kế hoạch 30 ngày có giá</small>
+          <strong>
+            {run ? valid.length + "/" + PRICE_ROOMS.length * HORIZON : "—"}
+          </strong>
+          <span>
+            {host
+              ? host + " ô 2PN/3PN chỉ lập giá"
+              : "Chỉ đề xuất, chưa đăng bán"}
+          </span>
+        </div>
+        <div>
+          <small>Tra thị trường AI</small>
+          <strong>{data?.policy.market ? "1 lần/ngày" : "Tắt"}</strong>
+          <span>Dùng chung hai chi nhánh · có phí API</span>
+        </div>
+        <div>
+          <small>Lần chạy gần nhất</small>
+          <strong>{lastStatus}</strong>
+          <span>{last ? fmt(last.started_at) : "Chưa có nhật ký"}</span>
+        </div>
+      </div>
+      {data?.policy.autoSend && (
+        <div className="p26-message p26-warn">
+          Tự gửi: {autoStatus || "Chờ kế hoạch mới đủ điều kiện."} · Giữ trang
+          Giá OTA của chi nhánh mở.
+        </div>
+      )}
+      {error && (
+        <div role="alert" className="p26-message p26-warn">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="p26-message p26-success">
+          {notice}
+        </div>
+      )}
+      <div className="ap30-settings">
+        <div className="ap30-settinghead">
+          <div>
+            <h3>Quy tắc vận hành</h3>
+            <p>
+              Giới hạn tính trên giá tham chiếu gốc, không giảm cộng dồn mỗi lần
+              chạy.
+            </p>
+          </div>
+          <button onClick={() => setExpanded((v) => !v)}>
+            {expanded ? "Thu gọn" : "Cấu hình"}
+          </button>
+        </div>
+        {expanded && (
+          <>
+            <div className="ap30-form">
+              <label className="ap30-switch">
+                <input
+                  type="checkbox"
+                  checked={policy.enabled}
+                  disabled={!data || !!busy}
+                  onChange={(e) =>
+                    setPolicy({ ...policy, enabled: e.target.checked })
+                  }
+                />
+                <span>
+                  <b>Tự cập nhật kế hoạch giá</b>
+                  <small>
+                    Kiểm tra đơn/đổi lịch mỗi 5 phút, không cần mở REM. Chỉ gửi
+                    nếu bật chế độ tự gửi của chi nhánh.
+                  </small>
+                </span>
+              </label>
+              <label className="ap30-switch">
+                <input
+                  type="checkbox"
+                  checked={policy.market}
+                  disabled={!data || !!busy}
+                  onChange={(e) =>
+                    setPolicy({ ...policy, market: e.target.checked })
+                  }
+                />
+                <span>
+                  <b>Tự tra giá thị trường bằng AI</b>
+                  <small>
+                    1 lần/ngày toàn hệ thống, tìm giá có nguồn trong 30 ngày,
+                    không bịa giá.
+                  </small>
+                </span>
+              </label>
+              {
+                <label className="ap30-switch">
+                  <input
+                    type="checkbox"
+                    checked={!!policy.autoSend}
+                    disabled={!data || !!busy}
+                    onChange={(e) =>
+                      setPolicy({ ...policy, autoSend: e.target.checked })
+                    }
+                  />
+                  <span>
+                    <b>Tự gửi giá chi nhánh qua Chrome</b>
+                    <small>
+                      Chỉ ô có giá sàn, tham chiếu nội bộ, tồn Noburi còn và mức
+                      thay đổi trong giới hạn. Giữ màn hình này mở và bật tự gửi
+                      trong tiện ích.
+                    </small>
+                  </span>
+                </label>
+              }
+              {
+                <label className="ap30-switch">
+                  <input
+                    type="checkbox"
+                    checked={!!policy.sellout}
+                    disabled={!data || !!busy}
+                    onChange={(e) =>
+                      setPolicy({ ...policy, sellout: e.target.checked })
+                    }
+                  />
+                  <span>
+                    <b>Auto Sell-Out · xả phòng hôm nay</b>
+                    <small>
+                      10h–22h, giảm dần từ mốc ổn định, theo công suất; giữ giá
+                      sàn và giới hạn giảm bên dưới. Không mở bán.
+                    </small>
+                  </span>
+                </label>
+              }
+              <label className="p26-field">
+                Giảm tối đa (%)
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={policy.down}
+                  disabled={!!busy}
+                  onChange={(e) =>
+                    setPolicy({
+                      ...policy,
+                      down: Math.max(
+                        0,
+                        Math.min(30, Math.trunc(+e.target.value) || 0),
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <label className="p26-field">
+                Tăng tối đa (%)
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={policy.up}
+                  disabled={!!busy}
+                  onChange={(e) =>
+                    setPolicy({
+                      ...policy,
+                      up: Math.max(
+                        0,
+                        Math.min(30, Math.trunc(+e.target.value) || 0),
+                      ),
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <div className="ap30-settinghead" style={{ marginTop: 16 }}>
+              <div>
+                <h3>Giá tham chiếu dự phòng (khách thấy / đêm)</h3>
+                <p>
+                  Khi thiếu dữ liệu, lần tạo đề xuất sẽ lưu một lần giá trung vị
+                  theo hạng từ bản nháp hiện có nếu chưa đặt. Không lấy giá đề
+                  xuất mới làm giá gốc.
+                </p>
+              </div>
+            </div>
+            <div className="ap30-floors">
+              {PRICE_ROOMS.map((r) => (
+                <label className="p26-field" key={r}>
+                  Tham chiếu {label(r)} (₫)
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder={
+                      draftRefs[r]
+                        ? "Bản nháp: " + draftRefs[r]?.toLocaleString("vi-VN")
+                        : "Tự dùng đơn PMS"
+                    }
+                    value={policy.references[r]?.toLocaleString("vi-VN") || ""}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      const n = Number(
+                          e.target.value.replace(/[^0-9]/g, "").slice(0, 8),
+                        ),
+                        references = { ...policy.references };
+                      if (n) references[r] = n;
+                      else delete references[r];
+                      setPolicy({ ...policy, references });
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="ap30-settinghead" style={{ marginTop: 16 }}>
+              <div>
+                <h3>Giá sàn Public (giá khách Expedia / đêm)</h3>
+                <p>Nhập riêng từng hạng. Không tự gửi khi chưa có sàn.</p>
+              </div>
+            </div>
+            <div className="ap30-floors">
+              {PRICE_ROOMS.map((r) => (
+                <label className="p26-field" key={r}>
+                  Giá sàn {label(r)} (₫)
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Chưa đặt"
+                    value={policy.floors[r]?.toLocaleString("vi-VN") || ""}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      const n = Number(
+                          e.target.value.replace(/[^0-9]/g, "").slice(0, 8),
+                        ),
+                        floors = { ...policy.floors };
+                      if (n) floors[r] = n;
+                      else delete floors[r];
+                      setPolicy({ ...policy, floors });
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="p26-bulkfoot">
+              <span>
+                Giá sàn tùy chọn cho đề xuất. Tự gửi bỏ qua hạng chưa có giá sàn
+                và ô hết tồn hoặc đóng bán.
+              </span>
+              <button
+                className="p26-primary"
+                disabled={!data || !!busy || !dirty || !validatePolicy(policy)}
+                onClick={() => submit("save")}
+              >
+                {busy === "save" ? "Đang lưu…" : "Lưu cấu hình"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      {run ? (
+        <>
+          <div className="ap30-settinghead">
+            <div>
+              <h3>Kế hoạch giá tự động · 30 ngày</h3>
+              <p>
+                {fmt(run.started_at)} ·{" "}
+                {run.market?.status ||
+                  "Dùng giá PMS và tham chiếu; không tra web."}
+              </p>
+            </div>
+            <button
+              className="p26-primary"
+              disabled={!safe.length || !!busy}
+              onClick={() => {
+                onApply(safe);
+              }}
+            >
+              Chép {safe.length} giá vào bản nháp
+            </button>
+          </div>
+          {partial && (
+            <div className="p26-message p26-warn">
+              Kết quả cũ chưa đủ 30 ngày. Tạo đề xuất ngay hoặc đợi lịch tự động
+              làm mới.
+            </div>
+          )}
+          <div className="ap31-range">
+            <div
+              className="ap31-types"
+              role="group"
+              aria-label="Lọc hạng đề xuất"
+            >
+              {(
+                [
+                  ["all", "Tất cả hạng"],
+                  ["large", "2PN & 3PN"],
+                  ["small", "Studio & Sofa Bed"],
+                ] as const
+              ).map(([v, t]) => (
+                <button
+                  key={v}
+                  aria-pressed={filter === v}
+                  onClick={() => setFilter(v)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <span>
+              {safe.length} giá có thể chép
+              {priceOnly ? " · " + priceOnly + " ô chỉ lập giá" : ""}. Chép sẽ
+              thay giá bản nháp ở các ô này.
+            </span>
+          </div>
+          <div className="ap31-range">
+            <span>
+              <strong>
+                {rangeFmt(days[0])} – {rangeFmt(days[days.length - 1])}
+              </strong>{" "}
+              · {visibleRows.length}/{visibleRooms.length * HORIZON} ô đã tính
+            </span>
+            <div>
+              <button
+                aria-label="Khoảng giá trước"
+                disabled={offset === 0}
+                onClick={() => setOffset((o) => Math.max(0, o - span))}
+              >
+                ←
+              </button>
+              {[10, 30].map((n) => (
+                <button
+                  key={n}
+                  aria-pressed={span === n}
+                  onClick={() => {
+                    setSpan(n);
+                    setOffset(0);
+                  }}
+                >
+                  {n} ngày
+                </button>
+              ))}
+              <button
+                aria-label="Khoảng giá sau"
+                disabled={offset + span >= HORIZON}
+                onClick={() =>
+                  setOffset((o) => Math.min(HORIZON - 1, o + span))
+                }
+              >
+                →
+              </button>
+            </div>
+          </div>
+          <div className="ap30-grid">
+            <table
+              style={{ minWidth: Math.max(1040, 125 + days.length * 140) }}
+            >
+              <thead>
+                <tr>
+                  <th>Hạng căn</th>
+                  {days.map((d) => (
+                    <th key={d}>
+                      {d.slice(8)}/{d.slice(5, 7)}
+                      {rows.find((p) => p.date === d)?.season && (
+                        <small
+                          style={{
+                            display: "block",
+                            color: "#9e651d",
+                            marginTop: 4,
+                          }}
+                        >
+                          {rows.find((p) => p.date === d)?.season?.name}
+                        </small>
+                      )}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRooms.map((r) => (
+                  <tr key={r}>
+                    <th>{label(r)}</th>
+                    {days.map((d) => {
+                      const x = rows.find((p) => p.room === r && p.date === d);
+                      return (
+                        <td
+                          key={d}
+                          className={
+                            x?.price != null
+                              ? x.demand.capacity
+                                ? "ap30-has"
+                                : "ap30-host"
+                              : ""
+                          }
+                          title={x?.reason}
+                        >
+                          <small>
+                            {x?.demand.capacity
+                              ? x.demand.assigned +
+                                x.demand.pending +
+                                "/" +
+                                x.demand.capacity +
+                                " xếp/chờ"
+                              : x
+                                ? unknownStockLabel(branch, r)
+                                : "—"}
+                          </small>
+                          <b>{money(x?.price ?? null)}</b>
+                          {x?.price != null && (
+                            <small>Nhận ~ {money(expectedNet(x.price))}</small>
+                          )}
+                          {x?.price != null && x.base != null && (
+                            <small
+                              className={
+                                x.price > x.base
+                                  ? "ap31-up"
+                                  : x.price < x.base
+                                    ? "ap31-down"
+                                    : ""
+                              }
+                            >
+                              {x.price >= x.base ? "+" : ""}
+                              {Math.round((x.price / x.base - 1) * 100)}% so với
+                              tham chiếu
+                            </small>
+                          )}
+                          <small>
+                            {x?.price != null ? x.basis : "Không đề xuất"}
+                          </small>
+                          {x?.event && (
+                            <a
+                              href={x.event.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Sự kiện: {x.event.name}
+                            </a>
+                          )}
+                          {x?.quote && (
+                            <a
+                              href={x.quote.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Nguồn AI
+                            </a>
+                          )}
+                          {x?.reason && (
+                            <small className="ap30-reason">{x.reason}</small>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="ap30-note">
+            Thực nhận ước tính = giá khách × 80% (hoa hồng 20%, chưa trừ chi phí
+            khác); không cộng phí lặp lại vào giá public. Kế hoạch tự lưu trên
+            máy chủ; không tự ghi đè bản nháp thủ công; chế độ tự gửi Refined
+            cần Chrome và giá sàn. Nguồn: Gross PMS, giá tham chiếu đã lưu hoặc
+            giá AI có nguồn; không phải giá OTA hiện hành. Thiếu giá thị trường
+            vẫn tính từ dữ liệu nội bộ nếu có. Công suất chỉ tính nội bộ và đơn
+            chờ; 2PN/3PN chưa rõ tồn vẫn có thể chép giá vào bản nháp, không mở
+            bán hay thay đổi tồn. Không đảm bảo đầy phòng hoặc mức lợi nhuận.
+          </p>
+        </>
+      ) : (
+        <div className="ap30-empty">
+          {busy
+            ? "Đang tải dữ liệu…"
+            : "Chưa có kết quả. Bấm Tạo đề xuất ngay để chạy lần đầu, không cần nhập bảng giá."}
+        </div>
+      )}
+      {!!data?.runs.length && (
+        <details className="ap30-log">
+          <summary>Nhật ký chạy gần đây</summary>
+          {data.runs.map((r) => (
+            <div key={r.id}>
+              <span>
+                {fmt(r.started_at)} ·{" "}
+                {r.trigger === "cron" ? "Tự động" : "Thủ công"}
+              </span>
+              <b>
+                {r.status === "done"
+                  ? "Hoàn thành"
+                  : r.status === "error"
+                    ? "Lỗi"
+                    : "Đang/chưa hoàn tất"}
+              </b>
+              <span>{r.message}</span>
+            </div>
+          ))}
+        </details>
+      )}
+    </section>
+  );
 }

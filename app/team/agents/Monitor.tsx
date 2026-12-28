@@ -1,0 +1,326 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { roles, stamp, type BranchKey } from "./model";
+import { businessNames, type BusinessKey } from "../businessMetrics";
+import type { Settings, Result } from "./runner";
+import { agents } from "./service";
+import "./monitor.css";
+type Row = {
+  slot: number;
+  version: number;
+  started: string;
+  finished: string | null;
+  status: string;
+  issue: string | null;
+  result: Result | null;
+};
+type Status = {
+  settings: Settings;
+  history: Row[];
+  at: string | null;
+  advice: string;
+};
+const label: Record<string, string> = {
+  running: "Đang chạy",
+  done: "Hoàn thành",
+  failed: "Lỗi",
+  partial: "Thiếu nguồn",
+  cancelled: "Đã hủy",
+};
+export default function Monitor({
+  scope,
+  onResult,
+}: {
+  scope: BusinessKey;
+  onResult: (s: Settings, r: Result | null) => void;
+}) {
+  const [data, set] = useState<Status | null>(null),
+    [draft, edit] = useState<Settings | null>(null),
+    [busy, B] = useState(false),
+    [err, E] = useState(""),
+    [msg, M] = useState(""),
+    [now, N] = useState(Date.now);
+  const seq = useRef(0),
+    lock = useRef(false);
+  async function read() {
+    const n = ++seq.current;
+    try {
+      const v = await agents<Status>({ op: "status" });
+      if (n !== seq.current) return;
+      const last = v.history.find((h) => h.status !== "running");
+      const age = Date.now() - Date.parse(last?.finished || "");
+      const fresh =
+        last &&
+        last.version === v.settings.version &&
+        age >= 0 &&
+        age <= 720000 &&
+        v.settings.enabled;
+      set(v);
+      E("");
+      N(Date.now());
+      onResult(v.settings, fresh ? last.result : null);
+    } catch (e) {
+      if (n === seq.current) {
+        set(null);
+        E(e instanceof Error ? e.message : "Không đọc được máy chủ.");
+      }
+    }
+  }
+  useEffect(() => {
+    void read();
+    const t = setInterval(() => {
+      N(Date.now());
+      if (!lock.current && !document.hidden) void read();
+    }, 60000);
+    return () => {
+      seq.current++;
+      clearInterval(t);
+    };
+  }, []);
+  async function perform(s?: Settings) {
+    if (lock.current) return;
+    lock.current = true;
+    B(true);
+    E("");
+    M("");
+    seq.current++;
+    try {
+      const v = await agents<{ skip?: string; committed?: boolean }>(
+        s ? { op: "save", settings: s } : { op: "run" },
+      );
+      if (s) edit(null);
+      M(
+        s
+          ? "Đã lưu trên máy chủ. Đợi lượt kiểm tra mới."
+          : v.skip === "busy"
+            ? "Khung này đã được nhận. Không chạy trùng."
+            : v.skip === "paused"
+              ? "Đang tạm dừng."
+              : v.committed
+                ? "Đã ghi kết quả kiểm tra."
+                : "Cấu hình vừa đổi, đã bỏ kết quả.",
+      );
+      await read();
+    } catch (e) {
+      E(e instanceof Error ? e.message : "Chưa hoàn thành.");
+    } finally {
+      lock.current = false;
+      B(false);
+    }
+  }
+  const c = data?.settings,
+    h = data?.history[0],
+    age = now - Date.parse(h?.finished || h?.started || "");
+  const state = !c
+    ? "Chưa kết nối"
+    : !c.enabled
+      ? "Đang dừng"
+      : !h
+        ? "Chờ lượt đầu"
+        : age > 720000 || (h.status === "running" && age > 120000)
+          ? "Quá hạn"
+          : h.version !== c.version
+            ? "Đợi cấu hình mới"
+            : label[h.status] || "Chưa rõ";
+  return (
+    <section className="m72 a70-panel">
+      <div className="m72head">
+        <div>
+          <h2>Điều hành trên máy chủ</h2>
+          <small>Kiểm tra mỗi 5 phút · Giờ Việt Nam</small>
+        </div>
+        <strong>{state}</strong>
+      </div>
+      {err && <p role="alert">{err}</p>}
+      {msg && <p role="status">{msg}</p>}
+      {c && data && (
+        <>
+          <div className="m72row">
+            <div>
+              Lần ghi gần nhất
+              <b>{stamp(data.history.find((x) => x.finished)?.finished)}</b>
+            </div>
+            <div>
+              Vai trò đã bật<b>{c.roles.length}/9</b>
+            </div>
+            <div>
+              AI tự động
+              <b>{c.ai ? c.ai + " lượt/ngày tối đa" : "Tắt gọi API"}</b>
+            </div>
+            <div>
+              Tự gửi REM / Refined
+              <b>
+                {c.hold || !c.enabled ? "Đang giữ" : "Theo kiểm tra từng lần"}
+              </b>
+            </div>
+          </div>
+          {h?.issue && <p role="alert">{h.issue}</p>}
+          {h?.result?.warnings.length ? (
+            <p role="alert">{h.result.warnings.join(" · ")}</p>
+          ) : null}
+          {!!h?.result?.blocks.length && (
+            <p>
+              Cần kiểm tra nguồn hoặc tồn phòng ở{" "}
+              {h.result.blocks
+                .map((k) => businessNames[k as BranchKey])
+                .join(", ")}
+              .
+            </p>
+          )}
+          <div className="m72tools">
+            <button
+              disabled={busy || !c.enabled}
+              onClick={() => void perform()}
+            >
+              Chạy kiểm tra
+            </button>
+            <button disabled={busy} onClick={() => edit(draft ? null : c)}>
+              {draft ? "Đóng cấu hình" : "Cấu hình máy chủ"}
+            </button>
+            <button
+              disabled={busy}
+              className="m72stop"
+              onClick={() => void perform({ ...c, hold: !c.hold })}
+            >
+              {c.hold ? "Bỏ giữ REM / Refined" : "Giữ tự gửi REM / Refined"}
+            </button>
+          </div>
+          <small>
+            Nút giữ chỉ chặn lượt tự gửi mới từ trang Giá OTA V7.2 của REM và
+            Refined. Bến Thành và Hikari vẫn dùng lịch riêng trong tiện ích VPS.
+          </small>
+          {draft && (
+            <div className="m72edit">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.enabled}
+                  onChange={(e) =>
+                    edit({ ...draft, enabled: e.target.checked })
+                  }
+                />{" "}
+                Chạy nền và kiểm tra trước khi gửi REM / Refined
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.alerts}
+                  onChange={(e) => edit({ ...draft, alerts: e.target.checked })}
+                />{" "}
+                Đưa cảnh báo khẩn vào hàng đợi thông báo REM hiện có
+              </label>
+              <label>
+                Phân tích AI tổng hợp có phí{" "}
+                <select
+                  value={draft.ai}
+                  onChange={(e) =>
+                    edit({ ...draft, ai: Number(e.target.value) })
+                  }
+                >
+                  {["Tắt", "08h", "08h và 14h", "08h, 14h và 20h"].map(
+                    (t, i) => (
+                      <option key={i} value={i}>
+                        {t}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <small>
+                Chỉ áp dụng cho Director AI chạy nền. Mỗi khung tối đa một lượt,
+                bắt đầu từ lần kiểm tra đầu trong khung. AI thủ công và
+                Autopilot tính riêng.
+              </small>
+              <div className="m72checks">
+                {roles.map((r) => (
+                  <label key={r.id}>
+                    <input
+                      type="checkbox"
+                      checked={draft.roles.includes(r.id)}
+                      onChange={() =>
+                        edit({
+                          ...draft,
+                          roles: draft.roles.includes(r.id)
+                            ? draft.roles.filter((k) => k !== r.id)
+                            : [...draft.roles, r.id],
+                        })
+                      }
+                    />
+                    {r.name}
+                  </label>
+                ))}
+              </div>
+              {(["rem", "refined"] as const).map((k) => (
+                <label key={k}>
+                  Mục tiêu Gross tháng · {businessNames[k]} (đ)
+                  <input
+                    type="number"
+                    min="1"
+                    max="1000000000000"
+                    placeholder="Chưa đặt"
+                    value={draft.targets[k] ?? ""}
+                    onChange={(e) => {
+                      const t = { ...draft.targets };
+                      if (e.target.value) t[k] = Number(e.target.value);
+                      else delete t[k];
+                      edit({ ...draft, targets: t });
+                    }}
+                  />
+                </label>
+              ))}
+              <button
+                disabled={
+                  busy ||
+                  draft.version !== c.version ||
+                  (draft.enabled && !draft.roles.length)
+                }
+                onClick={() => void perform(draft)}
+              >
+                Lưu cấu hình máy chủ
+              </button>
+              {draft.version !== c.version && (
+                <p>
+                  Đã có thay đổi từ thiết bị khác. Đóng rồi mở lại cấu hình.
+                </p>
+              )}
+            </div>
+          )}
+          {data.advice && (
+            <details>
+              <summary>Kế hoạch AI toàn hệ thống · {stamp(data.at)}</summary>
+              <p style={{ whiteSpace: "pre-wrap" }}>{data.advice}</p>
+            </details>
+          )}
+          <details>
+            <summary>Nhật ký 6 lần gần nhất</summary>
+            {data.history.map((x) => (
+              <details key={x.slot}>
+                <summary>
+                  {stamp(x.started)} · {label[x.status]} ·{" "}
+                  {x.result?.tasks.filter(
+                    (t) => scope === "all" || t.branch === scope,
+                  ).length ?? "—"}{" "}
+                  việc
+                </summary>
+                <p>{x.issue}</p>
+                {x.result?.tasks
+                  .filter((t) => scope === "all" || t.branch === scope)
+                  .map((t) => (
+                    <p key={t.id}>
+                      <b>
+                        {businessNames[t.branch]} · {t.title}
+                      </b>{" "}
+                      — {t.detail}
+                    </p>
+                  ))}
+              </details>
+            ))}
+          </details>
+        </>
+      )}
+      <button disabled={busy} onClick={() => void read()}>
+        Đọc lại trạng thái
+      </button>
+    </section>
+  );
+}
