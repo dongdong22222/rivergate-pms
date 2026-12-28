@@ -13,7 +13,11 @@ import { businessNames } from "../businessMetrics";
 import { combine52, validateFeed52 } from "../control/revenue52";
 import { propertyKeys } from "../rates/multi/model";
 import { comparePlans, type Recent } from "./decisions";
+import { inspect73 } from "../noburi/dispatch73";
 export type Settings = {
+  assign_rem?: boolean;
+  assign_refined?: boolean;
+  upgrade_rem?: boolean;
   version: number;
   enabled: boolean;
   hold: boolean;
@@ -25,6 +29,9 @@ export type Settings = {
 export function valid(s: Settings) {
   return (
     !!s &&
+    [s.assign_rem, s.assign_refined, s.upgrade_rem].every(
+      (v) => v === undefined || typeof v === "boolean",
+    ) &&
     Number.isSafeInteger(s.version) &&
     s.version > 0 &&
     [s.enabled, s.hold, s.alerts].every((x) => typeof x === "boolean") &&
@@ -171,6 +178,17 @@ export function analyze(
     cfg.roles,
     cfg.targets,
   );
+  const issues = inspect73(board, day);
+  if (issues.size)
+    warnings.push(
+      "Đối chiếu " +
+        issues.size +
+        " đơn trước khi xếp · " +
+        [...issues]
+          .slice(0, 12)
+          .map(([id, msg]) => id + " " + msg)
+          .join(", "),
+    );
   for (const s of plan.summaries) {
     const k = s.branch;
     if (s.overlap) blocks.add(k);
@@ -204,14 +222,15 @@ export function analyze(
         (d.floor && d.price && d.price < d.floor) ||
         d.action === "Kiểm tra vượt sức chứa"
       ) {
-        blocks.add(k);
         add(
           k,
           "revenue",
           "floor" + d.room,
           "urgent",
           d.room + " · " + d.action,
-          "Tạm giữ tự gửi qua REM cho cơ sở này.",
+          "Giữ giá hạng này ngày " +
+            day +
+            ". Các ngày và hạng khác kiểm tra riêng.",
         );
       } else if (d.free && d.change !== null && d.change < 0)
         add(

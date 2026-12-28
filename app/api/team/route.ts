@@ -1,8 +1,21 @@
-import {rentalId,type RentalDraft} from "../../team/hostRental";
-import {validChannels} from "../../team/salesChannels";
-import { decisions, applySelection, isSnapshot } from "../../team/noburi/fullSync";
+import { rentalId, type RentalDraft } from "../../team/hostRental";
+import { validChannels } from "../../team/salesChannels";
+import { dispatch73, type Assignment } from "../../team/noburi/dispatch73";
+import {
+  decisions,
+  applySelection,
+  isSnapshot,
+} from "../../team/noburi/fullSync";
 import { plan } from "../ota-sync/worker";
-import {isBranch,orderBranch,roomBranch,crossOrder,scopedBoard,refinedSetup,normCode} from "../../team/branches";
+import {
+  isBranch,
+  orderBranch,
+  roomBranch,
+  crossOrder,
+  scopedBoard,
+  refinedSetup,
+  normCode,
+} from "../../team/branches";
 import { extract, makeOrders } from "../../team/noburi/normalize";
 import { solve, relocated } from "../../team/smart/engine";
 import {
@@ -41,7 +54,12 @@ import {
   updateRecord,
   writeRecord,
 } from "../../team/stay/record";
-import { blocked, summary, original, type TrashOrder } from "../../team/trashModel";
+import {
+  blocked,
+  summary,
+  original,
+  type TrashOrder,
+} from "../../team/trashModel";
 import { unpack } from "../../team/alerts/unpack";
 import { createClient } from "@supabase/supabase-js";
 import { isDeepStrictEqual as equal } from "node:util";
@@ -81,7 +99,8 @@ function flatten(b: Board) {
     "closings",
   ] as const)
     for (const obj of b[kind] || []) rows.push({ kind, k: obj.id, body: obj });
-  if (b.salesChannels) rows.push({kind:"salesChannels",k:"main",body:b.salesChannels});
+  if (b.salesChannels)
+    rows.push({ kind: "salesChannels", k: "main", body: b.salesChannels });
   for (const a of b.accounts || [])
     rows.push({ kind: "accounts", k: a, body: a });
   for (const [k, body] of Object.entries(b.books || {}))
@@ -150,7 +169,9 @@ export async function POST(req: Request) {
     if (p.op === "ping") return Response.json({ rev, me, today: vnDay() });
     const stale = "Dữ liệu vừa thay đổi. Tải lại bản chung trước khi lưu.";
     if (p.op === "noburiAuto" || p.op === "noburiPage")
-      throw new Denied("Đã chuyển sang kết nối Chrome. Không sử dụng lịch máy chủ hoặc JWT Noburi.");
+      throw new Denied(
+        "Đã chuyển sang kết nối Chrome. Không sử dụng lịch máy chủ hoặc JWT Noburi.",
+      );
     guard(p.op === "read" || p.rev === rev, stale);
     const { data: state, error } = await db.rpc("rvg_team_read");
     guard(!error && state, "Chưa đọc được dữ liệu nhóm.");
@@ -158,76 +179,285 @@ export async function POST(req: Request) {
     const b = unpack(state.rows);
     const stamp = new Date().toISOString(),
       today = vnDay(stamp);
-    if(p.op==="testTrash"||p.op==="testRestore"){
-      guard(admin && rev && isBranch(p.branch) && p.confirm===true,"Chỉ Admin được dọn đơn test.");
-      guard(Array.isArray(p.ids)&&p.ids.length>0&&p.ids.length<=100&&p.ids.every((id:unknown)=>typeof id==="string"&&/^RG\d+$/.test(id))&&new Set(p.ids).size===p.ids.length,"Chọn 1–100 đơn, không trùng.");
-      const all=unpack(state.rows,true);
-      const archive=p.op==="testTrash";
-      const picked:TrashOrder[]=p.ids.map((id:string)=>all.orders.find(o=>o.id===id));
-      guard(picked.every(Boolean),"Có đơn không tồn tại.");
-      const reason=typeof p.reason==="string"?p.reason.trim():"";
-      guard(!archive||(reason.length>=5&&reason.length<=300),"Nhập lý do xác nhận đơn test (5–300 ký tự).");
-      const mark={by:me.display_name,userId:user.id,at:stamp,reason,branch:p.branch};
-      const changes=picked.map(o=>{
-        guard(archive?!o.testTrash:!!o.testTrash,"Trạng thái đơn đã thay đổi.");
-        guard((o.testTrash?.branch||orderBranch(o,all.rooms))===p.branch,"Sai chi nhánh.");
-        const problem=blocked(all,o);guard(!problem,problem);
-        const detail=summary(all,o);
-        guard(!archive||!detail.finance||p.confirmFinance===true,"Cần xác nhận phiếu thu/chi và tiền test.");
-        guard(!archive||!detail.stayTest||p.confirmStay===true,"Cần xác nhận lưu trú chỉ là test và chưa khai báo thật ra bên ngoài.");
-        return {kind:"orders",k:o.id,body:archive?{...o,testTrash:{...mark,...(detail.stayTest?{confirmStay:true}:{}),...(detail.finance?{confirmFinance:true}:{})}}:original(o)};
+    if (p.op === "testTrash" || p.op === "testRestore") {
+      guard(
+        admin && rev && isBranch(p.branch) && p.confirm === true,
+        "Chỉ Admin được dọn đơn test.",
+      );
+      guard(
+        Array.isArray(p.ids) &&
+          p.ids.length > 0 &&
+          p.ids.length <= 100 &&
+          p.ids.every(
+            (id: unknown) => typeof id === "string" && /^RG\d+$/.test(id),
+          ) &&
+          new Set(p.ids).size === p.ids.length,
+        "Chọn 1–100 đơn, không trùng.",
+      );
+      const all = unpack(state.rows, true);
+      const archive = p.op === "testTrash";
+      const picked: TrashOrder[] = p.ids.map((id: string) =>
+        all.orders.find((o) => o.id === id),
+      );
+      guard(picked.every(Boolean), "Có đơn không tồn tại.");
+      const reason = typeof p.reason === "string" ? p.reason.trim() : "";
+      guard(
+        !archive || (reason.length >= 5 && reason.length <= 300),
+        "Nhập lý do xác nhận đơn test (5–300 ký tự).",
+      );
+      const mark = {
+        by: me.display_name,
+        userId: user.id,
+        at: stamp,
+        reason,
+        branch: p.branch,
+      };
+      const changes = picked.map((o) => {
+        guard(
+          archive ? !o.testTrash : !!o.testTrash,
+          "Trạng thái đơn đã thay đổi.",
+        );
+        guard(
+          (o.testTrash?.branch || orderBranch(o, all.rooms)) === p.branch,
+          "Sai chi nhánh.",
+        );
+        const problem = blocked(all, o);
+        guard(!problem, problem);
+        const detail = summary(all, o);
+        guard(
+          !archive || !detail.finance || p.confirmFinance === true,
+          "Cần xác nhận phiếu thu/chi và tiền test.",
+        );
+        guard(
+          !archive || !detail.stayTest || p.confirmStay === true,
+          "Cần xác nhận lưu trú chỉ là test và chưa khai báo thật ra bên ngoài.",
+        );
+        return {
+          kind: "orders",
+          k: o.id,
+          body: archive
+            ? {
+                ...o,
+                testTrash: {
+                  ...mark,
+                  ...(detail.stayTest ? { confirmStay: true } : {}),
+                  ...(detail.finance ? { confirmFinance: true } : {}),
+                },
+              }
+            : original(o),
+        };
       });
-      const replacements=new Map(changes.map(x=>[x.k,x.body]));
-      const next=unpack((state.rows as Row[]).map(r=>r.kind==="orders"&&replacements.has(r.k)?{...r,body:replacements.get(r.k)}:r));
+      const replacements = new Map(changes.map((x) => [x.k, x.body]));
+      const next = unpack(
+        (state.rows as Row[]).map((r) =>
+          r.kind === "orders" && replacements.has(r.k)
+            ? { ...r, body: replacements.get(r.k) }
+            : r,
+        ),
+      );
       valid(next);
-      const res=await db.rpc("rvg_team_commit",{expected:rev,who:user.id,operation:p.op,changes});
-      guard(!res.error,res.error?.message.includes("RVG_STALE")?stale:"Chưa lưu được thùng rác.");
-      return Response.json({rev:res.data,count:changes.length});
+      const res = await db.rpc("rvg_team_commit", {
+        expected: rev,
+        who: user.id,
+        operation: p.op,
+        changes,
+      });
+      guard(
+        !res.error,
+        res.error?.message.includes("RVG_STALE")
+          ? stale
+          : "Chưa lưu được thùng rác.",
+      );
+      return Response.json({ rev: res.data, count: changes.length });
     }
     if (p.op === "refinedFullSync" || p.op === "remFullSync") {
-      const branch=p.op==="remFullSync"?"rem":"refined";
-      guard(admin && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
-      if(branch==="refined")guard(refinedSetup(b.rooms).ready,"Cần đủ 7 căn Refined.");
-      guard(isSnapshot(p.snapshot),"Dữ liệu lịch không hợp lệ hoặc đã quá 5 phút. Đọc lại Noburi.");
-      guard(branch==="rem"?p.snapshot.branch==="rem":p.snapshot.branch!=="rem","Dữ liệu sai chi nhánh.");
-      const rows=decisions(b,p.snapshot,today,branch);
-      guard(p.mode==="auto"||p.mode==="manual","Chế độ không hợp lệ.");
-      const keys=p.mode==="auto"?rows.filter(x=>x.kind==="move"||(branch==="rem"&&x.kind==="import")).map(x=>x.key):p.keys;
-      guard(Array.isArray(keys)&&keys.length<=2000&&keys.every((x:unknown)=>typeof x==="string"),"Lựa chọn không hợp lệ.");
-      const selected=rows.filter(x=>keys.includes(x.key));
-      guard(p.mode==="auto"||!selected.some(x=>x.kind==="cancel")||p.confirmCancel===true,"Xác nhận đơn test trước khi hủy.");
-      const {changes,error}=applySelection(b,rows,keys,p.mode==="auto",branch==="rem");
-      guard(!error,error);
-      if(!changes.length)return Response.json({rev,count:0,review:rows.filter(x=>x.kind==="review").length});
-      for(const o of changes){
-        const i=b.orders.findIndex(x=>x.id===o.id);
-        if(i<0){for(const s of o.stays)s.id=crypto.randomUUID();b.orders.push(o)}
-        else b.orders[i]=o;
+      const branch = p.op === "remFullSync" ? "rem" : "refined";
+      guard(
+        admin && process.env.VERCEL_ENV === "production",
+        "Cần Admin trên bản Production.",
+      );
+      if (branch === "refined")
+        guard(refinedSetup(b.rooms).ready, "Cần đủ 7 căn Refined.");
+      guard(
+        isSnapshot(p.snapshot),
+        "Dữ liệu lịch không hợp lệ hoặc đã quá 5 phút. Đọc lại Noburi.",
+      );
+      guard(
+        branch === "rem"
+          ? p.snapshot.branch === "rem"
+          : p.snapshot.branch !== "rem",
+        "Dữ liệu sai chi nhánh.",
+      );
+      const rows = decisions(b, p.snapshot, today, branch);
+      guard(p.mode === "auto" || p.mode === "manual", "Chế độ không hợp lệ.");
+      const keys =
+        p.mode === "auto"
+          ? rows
+              .filter(
+                (x) =>
+                  x.kind === "move" ||
+                  (branch === "rem" && x.kind === "import"),
+              )
+              .map((x) => x.key)
+          : p.keys;
+      guard(
+        Array.isArray(keys) &&
+          keys.length <= 2000 &&
+          keys.every((x: unknown) => typeof x === "string"),
+        "Lựa chọn không hợp lệ.",
+      );
+      const selected = rows.filter((x) => keys.includes(x.key));
+      guard(
+        p.mode === "auto" ||
+          !selected.some((x) => x.kind === "cancel") ||
+          p.confirmCancel === true,
+        "Xác nhận đơn test trước khi hủy.",
+      );
+      const { changes, error } = applySelection(
+        b,
+        rows,
+        keys,
+        p.mode === "auto",
+        branch === "rem",
+      );
+      guard(!error, error);
+
+      for (const o of changes) {
+        const i = b.orders.findIndex((x) => x.id === o.id);
+        if (i < 0) {
+          for (const s of o.stays) s.id = crypto.randomUUID();
+          b.orders.push(o);
+        } else b.orders[i] = o;
       }
+      let actions: Assignment[] = [],
+        version = 0;
+      if (p.mode === "auto" && p.snapshot.branch === branch) {
+        const { data: c } = await db
+          .from("rem72_settings")
+          .select("*")
+          .eq("id", 1)
+          .maybeSingle();
+        if (
+          c?.enabled &&
+          !c.hold &&
+          c.roles?.includes("operations") &&
+          (branch === "rem" ? c.assign_rem : c.assign_refined)
+        ) {
+          const plan = dispatch73(
+            b,
+            p.snapshot,
+            today,
+            branch,
+            c.upgrade_rem === true,
+          );
+          actions = plan.actions;
+          version = c.version;
+          for (const o of plan.changed) {
+            b.orders[b.orders.findIndex((x) => x.id === o.id)] = o;
+            const i = changes.findIndex((x) => x.id === o.id);
+            if (i < 0) changes.push(o);
+            else changes[i] = o;
+          }
+        }
+      }
+      if (!changes.length)
+        return Response.json({
+          rev,
+          count: 0,
+          review: rows.filter((x) => x.kind === "review").length,
+        });
       valid(b);
-      const out=await db.rpc("rvg_team_commit",{expected:rev,who:user.id,operation:p.op,changes:changes.map(o=>({kind:"orders",k:o.id,body:o}))});
-      guard(!out.error,out.error?.message.includes("RVG_STALE")?stale:"Chưa lưu được lịch chi nhánh.");
-      return Response.json({rev:out.data,count:changes.length,review:rows.filter(x=>x.kind==="review").length});
+      const args = {
+        expected: rev,
+        who: user.id,
+        operation: p.op,
+        changes: changes.map((o) => ({ kind: "orders", k: o.id, body: o })),
+      };
+      const out = actions.length
+        ? await db.rpc("rem73_assign", {
+            ...args,
+            v: version,
+            details: actions,
+            source_at: p.snapshot.at,
+          })
+        : await db.rpc("rvg_team_commit", args);
+      guard(
+        !out.error,
+        out.error?.message.includes("RVG_STALE")
+          ? stale
+          : "Chưa lưu được lịch chi nhánh.",
+      );
+      return Response.json({
+        rev: out.data,
+        count: changes.length,
+        review: rows.filter((x) => x.kind === "review").length,
+      });
     }
     if (p.op === "noburiChrome") {
-      guard(admin && rev && process.env.VERCEL_ENV === "production", "Cần Admin trên bản Production.");
-      guard(refinedSetup(b.rooms).ready,"Cần xác nhận 7 căn Refined Saigon trước khi nhận đơn tự động.");
-      guard(typeof p.since === "string" && Number.isFinite(Date.parse(p.since)) &&
-        Date.parse(p.since) <= Date.parse(stamp), "Mốc đồng bộ không hợp lệ.");
+      guard(
+        admin && rev && process.env.VERCEL_ENV === "production",
+        "Cần Admin trên bản Production.",
+      );
+      guard(
+        refinedSetup(b.rooms).ready,
+        "Cần xác nhận 7 căn Refined Saigon trước khi nhận đơn tự động.",
+      );
+      guard(
+        typeof p.since === "string" &&
+          Number.isFinite(Date.parse(p.since)) &&
+          Date.parse(p.since) <= Date.parse(stamp),
+        "Mốc đồng bộ không hợp lệ.",
+      );
       const raw = p.batch;
-      guard(raw && Array.isArray(raw.items) && raw.items.length <= 2000 &&
-        [raw.pages, raw.deluxe, raw.invalid].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 6000) &&
-        raw.pages >= 1 && raw.pages <= 120, "Dữ liệu Chrome không hợp lệ.");
-      const checked = extract({bookings: raw.items});
+      guard(
+        raw &&
+          Array.isArray(raw.items) &&
+          raw.items.length <= 2000 &&
+          [raw.pages, raw.deluxe, raw.invalid].every(
+            (n) => Number.isSafeInteger(n) && n >= 0 && n <= 6000,
+          ) &&
+          raw.pages >= 1 &&
+          raw.pages <= 120,
+        "Dữ liệu Chrome không hợp lệ.",
+      );
+      const checked = extract({ bookings: raw.items });
       guard(checked.items.length === raw.items.length, "Có đơn ngoài phạm vi.");
-      const {added, stats} = plan({items: checked.items, pages: raw.pages, deluxe: raw.deluxe, invalid: raw.invalid}, b.orders, p.since, new Date(stamp),b.orderHighWater||0);
-      if (!added.length) return Response.json({rev, stats}, {headers:{"Cache-Control":"no-store"}});
-      for(const o of added)o.branch="refined";
+      const { added, stats } = plan(
+        {
+          items: checked.items,
+          pages: raw.pages,
+          deluxe: raw.deluxe,
+          invalid: raw.invalid,
+        },
+        b.orders,
+        p.since,
+        new Date(stamp),
+        b.orderHighWater || 0,
+      );
+      if (!added.length)
+        return Response.json(
+          { rev, stats },
+          { headers: { "Cache-Control": "no-store" } },
+        );
+      for (const o of added) o.branch = "refined";
       b.orders.push(...added);
       valid(b);
-      const out = await db.rpc("rvg_team_commit", {expected: rev, who: user.id, operation: "noburiChrome", changes: added.map(o=>({kind:"orders",k:o.id,body:o}))});
-      guard(!out.error, out.error?.message.includes("RVG_STALE") ? stale : "Chưa lưu được đơn OTA.");
-      return Response.json({rev:out.data,stats}, {headers:{"Cache-Control":"no-store"}});
+      const out = await db.rpc("rvg_team_commit", {
+        expected: rev,
+        who: user.id,
+        operation: "noburiChrome",
+        changes: added.map((o) => ({ kind: "orders", k: o.id, body: o })),
+      });
+      guard(
+        !out.error,
+        out.error?.message.includes("RVG_STALE")
+          ? stale
+          : "Chưa lưu được đơn OTA.",
+      );
+      return Response.json(
+        { rev: out.data, stats },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     }
     const ensureOpen = (day: string) =>
       guard(
@@ -366,7 +596,15 @@ export async function POST(req: Request) {
       if (!can("settle")) b.hostPays = [];
       if (!admin)
         for (const o of b.orders)
-          if(o.noburi) o.noburi={id:0,key:"",signature:"",auto:o.noburi.auto,channel:o.noburi.channel,code:o.noburi.code};
+          if (o.noburi)
+            o.noburi = {
+              id: 0,
+              key: "",
+              signature: "",
+              auto: o.noburi.auto,
+              channel: o.noburi.channel,
+              code: o.noburi.code,
+            };
       if (!can("approve"))
         for (const o of b.orders) Reflect.deleteProperty(o, "otaTrail");
       if (!can("status"))
@@ -422,12 +660,16 @@ export async function POST(req: Request) {
               .limit(80)
           ).data || []
         : [];
-      const allTrash=admin?unpack(state.rows,true):null;
+      const allTrash = admin ? unpack(state.rows, true) : null;
       return Response.json({
         rev,
         me,
         board: b,
-        testTrash:allTrash?allTrash.orders.filter(o=>(o as TrashOrder).testTrash).map(o=>summary(allTrash,o)):undefined,
+        testTrash: allTrash
+          ? allTrash.orders
+              .filter((o) => (o as TrashOrder).testTrash)
+              .map((o) => summary(allTrash, o))
+          : undefined,
         members,
         logs,
         snapshot,
@@ -497,23 +739,55 @@ export async function POST(req: Request) {
         rev: rev + 1,
       };
       if (p.op === "branchSetup") {
-        guard(admin && p.confirm===true,"Admin cần xác nhận danh mục Refined.");
-        const setup=refinedSetup(b.rooms);
-        guard(!setup.issues.length,setup.issues.join("; "));
-        guard(setup.missing.length,"Danh mục Refined đã đủ.");
-        for(const r of setup.missing){
-          b.rooms.push({id:crypto.randomUUID(),code:r.code,type:r.type,kind:"internal",hostId:"",active:true,maintenance:false,monthlyRent:0,lease:{},property:"Refined Saigon Rivergate",note:""});
+        guard(
+          admin && p.confirm === true,
+          "Admin cần xác nhận danh mục Refined.",
+        );
+        const setup = refinedSetup(b.rooms);
+        guard(!setup.issues.length, setup.issues.join("; "));
+        guard(setup.missing.length, "Danh mục Refined đã đủ.");
+        for (const r of setup.missing) {
+          b.rooms.push({
+            id: crypto.randomUUID(),
+            code: r.code,
+            type: r.type,
+            kind: "internal",
+            hostId: "",
+            active: true,
+            maintenance: false,
+            monthlyRent: 0,
+            lease: {},
+            property: "Refined Saigon Rivergate",
+            note: "",
+          });
         }
       } else if (p.op === "noburiImport") {
-        guard(admin && p.confirm===true && p.postDay===today,"Chỉ Admin được nhập. Hãy tải lại lịch nếu đã sang ngày mới.");
-        guard(refinedSetup(b.rooms).ready,"Cần xác nhận 7 căn Refined Saigon trước khi nhập OTA.");
-        let additions:Order[];
-        try{ additions=makeOrders(p.rows,p.choices,b.orders,today,b.orderHighWater||0); }
-        catch{throw new Denied("Đã dừng nhập. Kiểm tra đơn trùng, giá, thông tin khách hoặc tải lại bản chung.");}
-        for(const item of additions){
-          const problem=protectPayment(item,undefined,true,0);
-          guard(!problem,problem);
-          item.branch="refined";
+        guard(
+          admin && p.confirm === true && p.postDay === today,
+          "Chỉ Admin được nhập. Hãy tải lại lịch nếu đã sang ngày mới.",
+        );
+        guard(
+          refinedSetup(b.rooms).ready,
+          "Cần xác nhận 7 căn Refined Saigon trước khi nhập OTA.",
+        );
+        let additions: Order[];
+        try {
+          additions = makeOrders(
+            p.rows,
+            p.choices,
+            b.orders,
+            today,
+            b.orderHighWater || 0,
+          );
+        } catch {
+          throw new Denied(
+            "Đã dừng nhập. Kiểm tra đơn trùng, giá, thông tin khách hoặc tải lại bản chung.",
+          );
+        }
+        for (const item of additions) {
+          const problem = protectPayment(item, undefined, true, 0);
+          guard(!problem, problem);
+          item.branch = "refined";
           b.orders.push(item);
         }
       } else if (p.op === "smartPlan") {
@@ -526,8 +800,11 @@ export async function POST(req: Request) {
             p.moves.length <= 6,
           "Hãy xem trước và xác nhận.",
         );
-        guard(isBranch(p.branch),"Chọn chi nhánh cụ thể trước khi xếp thông minh.");
-        const scoped=scopedBoard(b,p.branch);
+        guard(
+          isBranch(p.branch),
+          "Chọn chi nhánh cụ thể trước khi xếp thông minh.",
+        );
+        const scoped = scopedBoard(b, p.branch);
         const result = solve(scoped.orders, scoped.rooms, today, p.query);
         const plan = result.plans.find(
           (candidate) =>
@@ -538,7 +815,9 @@ export async function POST(req: Request) {
           "Phương án không còn phù hợp. Hãy tải lại lịch và tìm lại.",
         );
         // Move only room IDs from a plan reproduced using the server's current board.
-        b.orders = relocated(b.orders, plan.changes).map((o,i)=>o!==b.orders[i] && o.noburi ? {...o,localAssignment:true}:o);
+        b.orders = relocated(b.orders, plan.changes).map((o, i) =>
+          o !== b.orders[i] && o.noburi ? { ...o, localAssignment: true } : o,
+        );
       } else if (p.op === "otaReceipt") {
         guard(
           admin || (me.role === "accountant" && can("approve")),
@@ -577,42 +856,132 @@ export async function POST(req: Request) {
         );
         writeRecord(o, p.done, actor);
       } else if (p.op === "salesChannels") {
-        guard(admin && validChannels(p.channels),"Chỉ Admin được sửa danh mục và màu kênh bán.");
-        b.salesChannels=p.channels;
+        guard(
+          admin && validChannels(p.channels),
+          "Chỉ Admin được sửa danh mục và màu kênh bán.",
+        );
+        b.salesChannels = p.channels;
       } else if (p.op === "orders") {
         guard(Array.isArray(p.orders) && p.orders.length > 0);
-        if(p.rentals!==undefined){
-          guard(Array.isArray(p.rentals)&&p.rentals.length<=24,"Danh sách căn Host không hợp lệ.");
-          if(p.rentals.length)guard(can("host")&&can("assign"),"Cần quyền thuê và xếp căn Host.");
-          for(const r of p.rentals as RentalDraft[]){
-            guard(r&&rentalId(r.id)&&rentalId(r.hostId)&&typeof r.newHost==="boolean"&&typeof r.code==="string"&&/^[AB]\d{1,3}\.\d{1,3}$/.test(r.code)&&kinds.includes(r.type)&&typeof r.hostName==="string"&&r.hostName.trim()&&r.hostName.length<=100,"Kiểm tra thông tin căn Host.");
-            guard(!b.rooms.some(x=>x.id===r.id||normCode(x.code)===normCode(r.code)),"Mã căn Host đã tồn tại. Chọn căn có sẵn.");
-            guard(p.orders.some((o:Order)=>Array.isArray(o.stays)&&o.stays.some(s=>s.room===r.id&&s.type===r.type&&s.cost>0&&!s.sent)),"Căn Host phải gắn với đơn và tiền thuê.");
-            let h=b.hosts.find(h=>h.id===r.hostId);
-            if(!h&&r.newHost){
-              guard(!b.hosts.some(h=>h.name.trim().toLowerCase()===r.hostName.trim().toLowerCase()),"Host đã tồn tại. Chọn tên có sẵn.");
-              h={id:r.hostId,name:r.hostName.trim(),phone:"",note:""};b.hosts.push(h);
+        if (p.rentals !== undefined) {
+          guard(
+            Array.isArray(p.rentals) && p.rentals.length <= 24,
+            "Danh sách căn Host không hợp lệ.",
+          );
+          if (p.rentals.length)
+            guard(
+              can("host") && can("assign"),
+              "Cần quyền thuê và xếp căn Host.",
+            );
+          for (const r of p.rentals as RentalDraft[]) {
+            guard(
+              r &&
+                rentalId(r.id) &&
+                rentalId(r.hostId) &&
+                typeof r.newHost === "boolean" &&
+                typeof r.code === "string" &&
+                /^[AB]\d{1,3}\.\d{1,3}$/.test(r.code) &&
+                kinds.includes(r.type) &&
+                typeof r.hostName === "string" &&
+                r.hostName.trim() &&
+                r.hostName.length <= 100,
+              "Kiểm tra thông tin căn Host.",
+            );
+            guard(
+              !b.rooms.some(
+                (x) => x.id === r.id || normCode(x.code) === normCode(r.code),
+              ),
+              "Mã căn Host đã tồn tại. Chọn căn có sẵn.",
+            );
+            guard(
+              p.orders.some(
+                (o: Order) =>
+                  Array.isArray(o.stays) &&
+                  o.stays.some(
+                    (s) =>
+                      s.room === r.id &&
+                      s.type === r.type &&
+                      s.cost > 0 &&
+                      !s.sent,
+                  ),
+              ),
+              "Căn Host phải gắn với đơn và tiền thuê.",
+            );
+            let h = b.hosts.find((h) => h.id === r.hostId);
+            if (!h && r.newHost) {
+              guard(
+                !b.hosts.some(
+                  (h) =>
+                    h.name.trim().toLowerCase() ===
+                    r.hostName.trim().toLowerCase(),
+                ),
+                "Host đã tồn tại. Chọn tên có sẵn.",
+              );
+              h = {
+                id: r.hostId,
+                name: r.hostName.trim(),
+                phone: "",
+                note: "",
+              };
+              b.hosts.push(h);
             }
-            guard(h&&h.name===r.hostName.trim(),"Host không tồn tại hoặc tên vừa đổi.");
-            b.rooms.push({id:r.id,code:r.code,type:r.type,hostId:h.id,kind:"external",active:true,property:"RiverGate",note:"",monthlyRent:0});
+            guard(
+              h && h.name === r.hostName.trim(),
+              "Host không tồn tại hoặc tên vừa đổi.",
+            );
+            b.rooms.push({
+              id: r.id,
+              code: r.code,
+              type: r.type,
+              hostId: h.id,
+              kind: "external",
+              active: true,
+              property: "RiverGate",
+              note: "",
+              monthlyRent: 0,
+            });
           }
         }
         for (const o of p.orders as Order[]) {
           const prev = b.orders.find((x) => x.id === o.id);
-          guard(prev||!(state.rows as Row[]).some(r=>r.kind==="orders"&&r.k===o.id),"Mã đơn đã được giữ trong thùng rác.");
+          guard(
+            prev ||
+              !(state.rows as Row[]).some(
+                (r) => r.kind === "orders" && r.k === o.id,
+              ),
+            "Mã đơn đã được giữ trong thùng rác.",
+          );
           delete (o as TrashOrder).testTrash;
-          const owner=prev?orderBranch(prev,b.rooms):isBranch(p.branch)?p.branch:"rem";
-          if(isBranch(p.branch)&&prev)guard(!crossOrder(prev,b.rooms)&&owner===p.branch,"Đơn giao chi nhánh cần mở Tất cả.");
-          o.branch=owner;
+          const owner = prev
+            ? orderBranch(prev, b.rooms)
+            : isBranch(p.branch)
+              ? p.branch
+              : "rem";
+          if (isBranch(p.branch) && prev)
+            guard(
+              !crossOrder(prev, b.rooms) && owner === p.branch,
+              "Đơn giao chi nhánh cần mở Tất cả.",
+            );
+          o.branch = owner;
           delete o.sharedHostBlock;
           delete o.branchProjection;
           // External identities are server-managed, also during drag, split and undo.
           delete o.noburi;
           delete o.localAssignment;
           if (prev?.noburi) {
-            if (prev.localAssignment || !equal(prev.stays.map(s=>[s.id,s.room,s.type]),o.stays.map(s=>[s.id,s.room,s.type]))) o.localAssignment=true;
-            o.noburi=prev.noburi;
-            guard(prev.guests===0||o.guests>0,"Cần giữ số khách đã xác nhận.");
+            if (
+              prev.localAssignment ||
+              !equal(
+                prev.stays.map((s) => [s.id, s.room, s.type]),
+                o.stays.map((s) => [s.id, s.room, s.type]),
+              )
+            )
+              o.localAssignment = true;
+            o.noburi = prev.noburi;
+            guard(
+              prev.guests === 0 || o.guests > 0,
+              "Cần giữ số khách đã xác nhận.",
+            );
           }
           guard(
             /^RG[0-9]+$/.test(o.id) &&
@@ -661,8 +1030,11 @@ export async function POST(req: Request) {
                 s.start < s.end,
             ),
           );
-          if (!prev && owner==="refined") {
-            guard(refinedSetup(b.rooms).ready,"Cần xác nhận danh mục Refined.");
+          if (!prev && owner === "refined") {
+            guard(
+              refinedSetup(b.rooms).ready,
+              "Cần xác nhận danh mục Refined.",
+            );
           }
           if (!prev)
             guard(
@@ -737,7 +1109,13 @@ export async function POST(req: Request) {
             )
               guard(
                 b.rooms.some(
-                  (r) => r.id === s.room && r.active && !r.maintenance && (s.room===t?.room||r.kind==="external"||roomBranch(r)===owner),
+                  (r) =>
+                    r.id === s.room &&
+                    r.active &&
+                    !r.maintenance &&
+                    (s.room === t?.room ||
+                      r.kind === "external" ||
+                      roomBranch(r) === owner),
                 ),
               );
             if (can("settle"))
@@ -919,8 +1297,9 @@ export async function POST(req: Request) {
           /^[AB]\d{1,3}\.\d{1,3}$/.test(code) &&
             !b.rooms.some(
               (r) =>
-                normCode(r.code)===normCode(code)||r.code.replace(/([AB.])0+(?=\d)/g, "$1") ===
-                code.replace(/([AB.])0+(?=\d)/g, "$1"),
+                normCode(r.code) === normCode(code) ||
+                r.code.replace(/([AB.])0+(?=\d)/g, "$1") ===
+                  code.replace(/([AB.])0+(?=\d)/g, "$1"),
             ),
           "Mã căn trùng hoặc sai định dạng.",
         );
@@ -1188,7 +1567,12 @@ export async function POST(req: Request) {
             typeof code === "string" &&
               (!old || old.code === code) &&
               !seen.has(keyOf(code)) &&
-              !b.rooms.some((x) => x !== old && (keyOf(x.code) === keyOf(code)||normCode(x.code)===normCode(code))),
+              !b.rooms.some(
+                (x) =>
+                  x !== old &&
+                  (keyOf(x.code) === keyOf(code) ||
+                    normCode(x.code) === normCode(code)),
+              ),
             "Mã căn bị trùng hoặc thay đổi.",
           );
           seen.add(keyOf(code));
@@ -1363,6 +1747,20 @@ export async function POST(req: Request) {
       changes = flatten(b).filter(
         (x) => !equal(original.get(x.kind + ":" + x.k), x.body),
       );
+      for (const row of changes as Row[])
+        if (row.kind === "orders") {
+          const o = row.body as Order;
+          const prior = original.get("orders:" + row.k) as Order | undefined;
+          if (
+            !prior ||
+            !equal(prior.stays, o.stays) ||
+            prior.branch !== o.branch
+          )
+            guard(
+              !crossOrder(o, b.rooms),
+              "Không xếp căn chéo chủ REM và Refined.",
+            );
+        }
       guard((changes as Row[]).length, "Không có thay đổi.");
     }
     const res = await db.rpc("rvg_team_commit", {

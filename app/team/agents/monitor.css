@@ -116,3 +116,19 @@
     font-size: 12px;
   }
 }
+.dispatch73 {
+  border: 1px solid var(--r71-line, #c6deda);
+  border-left: 4px solid var(--r71-dark, #167869);
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.dispatch73 summary {
+  cursor: pointer;
+  font-weight: 650;
+  margin-top: 10px;
+}
+.dispatch73 p {
+  margin: 7px 0;
+}

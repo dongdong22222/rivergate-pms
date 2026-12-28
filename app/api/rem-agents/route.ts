@@ -2,7 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { unpack } from "../../team/alerts/unpack";
-import { vnToday } from "../../team/rates/priceModel";
+import {
+  vnToday,
+  amountOK,
+  dateOK,
+  dateAdd,
+  PRICE_ROOMS,
+} from "../../team/rates/priceModel";
 import {
   validatePolicy,
   PRICING_ENGINE,
@@ -160,6 +166,7 @@ async function execute(db: DB) {
         warnings,
       );
     Object.assign(result, {
+      revision73: true,
       plans: { rem: rem.data?.[0]?.id, refined: refined.data?.[0]?.id },
     });
     if (beats.error || policies.error)
@@ -224,7 +231,7 @@ async function gate(db: DB, branch: string, id: string) {
       .maybeSingle(),
     db
       .from(runs)
-      .select("id,finished_at,policy,status")
+      .select("id,finished_at,policy,status,proposals")
       .eq("branch", branch)
       .order("started_at", { ascending: false })
       .limit(1)
@@ -253,6 +260,7 @@ async function gate(db: DB, branch: string, id: string) {
     age < 0 ||
     age > 12 * 60000 ||
     e.version !== c.version ||
+    !e.result?.revision73 ||
     e.result?.day !== day ||
     !Array.isArray(e.result?.blocks) ||
     e.result.blocks.includes(branch)
@@ -281,7 +289,33 @@ async function gate(db: DB, branch: string, id: string) {
       "Lịch hoặc cấu hình đã đổi. Đợi kế hoạch và kiểm tra mới.",
       409,
     );
-  return reply({ ok: true });
+  const allowed: string[] = [];
+  if (!Array.isArray(l.proposals)) return fail("Thiếu chi tiết kế hoạch.", 409);
+  for (const row of l.proposals) {
+    const room = PRICE_ROOMS.find((x) => x === row?.room),
+      d = row?.demand;
+    if (
+      !room ||
+      !d ||
+      !dateOK(row.date) ||
+      row.date < day ||
+      row.date >= dateAdd(day, 30) ||
+      !amountOK(row.price) ||
+      !amountOK(p.floors[room]) ||
+      row.price < p.floors[room]! ||
+      row.basis === "AI tìm giá công khai"
+    )
+      continue;
+    if (
+      ![d.capacity, d.assigned, d.pending].every(
+        (v) => Number.isSafeInteger(v) && v >= 0,
+      ) ||
+      d.assigned + d.pending >= d.capacity
+    )
+      continue;
+    allowed.push(JSON.stringify([room, row.date, row.price]));
+  }
+  return reply({ ok: true, allowed });
 }
 export async function POST(req: Request) {
   try {
@@ -318,6 +352,8 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (m.error || m.data?.role !== "admin" || !m.data.enabled)
       return fail("Chỉ dành cho Admin.", 403);
+    if (p.op === "gate" && p.version !== 73)
+      return fail("Tải lại trang Giá OTA V7.3 trên VPS.", 409);
     if (p.op === "gate") return await gate(db, p.branch, p.id);
     if (p.op === "run") return await execute(db);
     if (p.op === "save") {
@@ -326,6 +362,9 @@ export async function POST(req: Request) {
       const r = await db
         .from(config)
         .update({
+          assign_rem: s.assign_rem === true,
+          assign_refined: s.assign_refined === true,
+          upgrade_rem: s.assign_rem === true && s.upgrade_rem === true,
           enabled: s.enabled,
           hold: s.hold,
           alerts: s.alerts,
@@ -348,7 +387,7 @@ export async function POST(req: Request) {
       return reply({ ok: true });
     }
     if (p.op === "status") {
-      const [c, h, a] = await Promise.all([
+      const [c, h, a, audit] = await Promise.all([
         db.from(config).select("*").eq("id", 1).single(),
         db
           .from(log)
@@ -362,10 +401,16 @@ export async function POST(req: Request) {
           .order("slot", { ascending: false })
           .limit(1)
           .maybeSingle(),
+        db
+          .from("rem73_audit")
+          .select("at,branch,details")
+          .order("at", { ascending: false })
+          .limit(8),
       ]);
       if (c.error || h.error || a.error || !valid(c.data))
         return fail("Chưa đọc được V7.2. Kiểm tra SQL và quyền truy cập.");
       return reply({
+        audit: audit.error ? null : audit.data,
         settings: c.data,
         history: h.data,
         advice: a.data?.result?.advice || "",

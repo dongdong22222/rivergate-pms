@@ -15,6 +15,13 @@ type Row = {
   result: Result | null;
 };
 type Status = {
+  audit?:
+    | {
+        at: string;
+        branch: string;
+        details: import("../noburi/dispatch73").Assignment[];
+      }[]
+    | null;
   settings: Settings;
   history: Row[];
   at: string | null;
@@ -154,6 +161,53 @@ export default function Monitor({
               </b>
             </div>
           </div>
+          <div className="dispatch73">
+            <b>Điều phối căn · Hôm nay</b>
+            {data.audit === null ? (
+              <p>Chưa có SQL V7.3. Tự xếp đang tắt.</p>
+            ) : (
+              <>
+                <p>
+                  REM ·{" "}
+                  {c.assign_rem
+                    ? c.upgrade_rem
+                      ? "Đúng hạng và nâng Studio lên Studio Sofa"
+                      : "Chỉ đúng hạng"
+                    : "Tắt"}
+                  　/　Refined · {c.assign_refined ? "Chỉ đúng hạng" : "Tắt"}
+                </p>
+                {(!c.enabled || c.hold || !c.roles.includes("operations")) && (
+                  <strong>Đang giữ tự xếp cả hai cơ sở</strong>
+                )}
+                <small>
+                  Chạy theo đồng bộ lịch Noburi trên Chrome VPS. Chỉ ghi lịch
+                  nội bộ. Giữ nguyên giá và chủ đơn.
+                </small>
+                <details>
+                  <summary>Nhật ký tự xếp · 8 lượt gần nhất</summary>
+                  {!data.audit?.length && (
+                    <p>Chưa ghi nhận lượt xếp tự động.</p>
+                  )}
+                  {data.audit
+                    ?.filter((x) => scope === "all" || x.branch === scope)
+                    .map((x) => (
+                      <div key={x.at}>
+                        <b>
+                          {stamp(x.at)} · {x.branch}
+                        </b>
+                        {x.details.map((y) => (
+                          <p key={y.id}>
+                            {y.id} ·{" "}
+                            {y.from === y.to ? y.to : y.from + " → " + y.to} ·{" "}
+                            {y.code} · {y.start} → {y.end}
+                          </p>
+                        ))}
+                      </div>
+                    ))}
+                </details>
+              </>
+            )}
+          </div>
           {h?.issue && <p role="alert">{h.issue}</p>}
           {h?.result?.warnings.length ? (
             <p role="alert">{h.result.warnings.join(" · ")}</p>
@@ -186,8 +240,9 @@ export default function Monitor({
             </button>
           </div>
           <small>
-            Nút giữ chỉ chặn lượt tự gửi mới từ trang Giá OTA V7.2 của REM và
-            Refined. Bến Thành và Hikari vẫn dùng lịch riêng trong tiện ích VPS.
+            Nút giữ chặn lượt tự xếp mới và tự gửi mới từ trang Giá OTA V7.3 của
+            REM và Refined. Bến Thành và Hikari vẫn dùng lịch riêng trong tiện
+            ích VPS.
           </small>
           {draft && (
             <div className="m72edit">
@@ -200,6 +255,45 @@ export default function Monitor({
                   }
                 />{" "}
                 Chạy nền và kiểm tra trước khi gửi REM / Refined
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!draft.assign_rem}
+                  disabled={data.audit === null}
+                  onChange={(e) =>
+                    edit({
+                      ...draft,
+                      assign_rem: e.target.checked,
+                      upgrade_rem: e.target.checked && draft.upgrade_rem,
+                    })
+                  }
+                />{" "}
+                Tự xếp REM đúng hạng khi đồng bộ đơn đến hôm nay
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!draft.assign_rem || data.audit === null}
+                  checked={!!draft.upgrade_rem}
+                  onChange={(e) =>
+                    edit({ ...draft, upgrade_rem: e.target.checked })
+                  }
+                />{" "}
+                REM · Nâng Studio lên Studio Sofa khi thiếu căn trống xuyên
+                suốt, giữ nguyên tiền
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={data.audit === null}
+                  checked={!!draft.assign_refined}
+                  onChange={(e) =>
+                    edit({ ...draft, assign_refined: e.target.checked })
+                  }
+                />{" "}
+                Refined · Tự xếp đúng hạng trong kho riêng khi nguồn ghi rõ
+                Refined
               </label>
               <label>
                 <input

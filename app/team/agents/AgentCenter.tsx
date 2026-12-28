@@ -271,7 +271,7 @@ export default function AgentCenter({
         <div className="a70-hero-copy">
           <div className="a70-brand">
             {" "}
-            REM INTELLIGENCE <span>V7.2</span>
+            REM INTELLIGENCE <span>V7.3</span>
           </div>
           <h1>Trung tâm AI Agents</h1>
           <p>

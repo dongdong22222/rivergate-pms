@@ -281,11 +281,13 @@ export default function Autopilot({
         p.date >= today &&
         p.date < dateAdd(today, HORIZON) &&
         priceDraftEligible(p.room, p.demand) &&
-        (branch !== "rem" || p.demand.capacity > 0)
+        p.demand.capacity > 0 &&
+        p.demand.assigned + p.demand.pending < p.demand.capacity
         ? [
             {
               room: p.room,
               date: p.date,
+              public73: p.price,
               rate: branch === "rem" ? Math.ceil(p.price / 0.6) : item.base,
               capacity: p.demand.capacity,
               booked: p.demand.assigned + p.demand.pending,
@@ -314,11 +316,16 @@ export default function Autopilot({
         return;
       inFlight = true;
       try {
-        let allowed = false;
+        let allowed: string[] = [];
         try {
-          allowed =
-            (await agents<{ ok: boolean }>({ op: "gate", branch, id: run.id }))
-              .ok === true;
+          const checked = await agents<{ ok: boolean; allowed: string[] }>({
+            op: "gate",
+            version: 73,
+            branch,
+            id: run.id,
+          });
+          if (checked.ok && Array.isArray(checked.allowed))
+            allowed = checked.allowed;
         } catch (e) {
           if (!stopped)
             setAutoStatus(
@@ -326,7 +333,16 @@ export default function Autopilot({
             );
           return;
         }
-        if (!allowed || stopped) return;
+        if (stopped) return;
+        const safePlan = plan
+          .filter((x) =>
+            allowed.includes(JSON.stringify([x.room, x.date, x.public73])),
+          )
+          .map(({ public73, ...x }) => x);
+        if (!safePlan.length) {
+          setAutoStatus("Không có ô được máy chủ xác nhận đủ điều kiện.");
+          return;
+        }
         const r = await navigator.locks.request(
           "rem72-price-" + branch,
           { ifAvailable: true },
@@ -337,7 +353,7 @@ export default function Autopilot({
               {
                 runId: run.id,
                 finished: Date.parse(run.finished_at!),
-                rows: plan,
+                rows: safePlan,
                 floors,
                 down: saved.down,
                 up: saved.up,
