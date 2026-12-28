@@ -271,7 +271,7 @@ export default function AgentCenter({
         <div className="a70-hero-copy">
           <div className="a70-brand">
             {" "}
-            REM INTELLIGENCE <span>V7.3</span>
+            REM INTELLIGENCE <span>V7.4</span>
           </div>
           <h1>Trung tâm AI Agents</h1>
           <p>
@@ -333,7 +333,7 @@ export default function AgentCenter({
         </span>
         <span className="a70-readonly">Giá do Autopilot và VPS thực hiện</span>
       </div>
-      <Monitor
+      <Monitor activity={asking?"Đang chờ phân tích AI":busy?"Đang đọc dữ liệu":""}
         scope={scope}
         onResult={(cfg, result) => {
           setBackground({ cfg, result, at: Date.now() });

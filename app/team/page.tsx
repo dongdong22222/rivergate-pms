@@ -1,5 +1,6 @@
 "use client";
 import {rememberedChoice,rememberChoice} from "./navigationMemory";
+import {Miso} from "./miso/Miso";
 import PushSettings,{stopPushOnLogout} from "./push/PushSettings";
 import ControlCenter from "./control/ControlCenter";
 import Inbox from "./noburi/Inbox";
@@ -653,6 +654,8 @@ export default function Team() {
   };
   const tabs = allowedTabs(me);
   return (
+    <>
+      {rev>0&&<Miso key={me.user_id} orders={(fresh||state).board.orders} tab={tab} actor={me.user_id} motion={look.motion}/>}
     <main data-look={look.theme} data-motion={look.motion?"on":"off"} data-view={tab}
       className={
         "tm pmsShell " +
@@ -660,6 +663,7 @@ export default function Team() {
         (compact ? " collapsed" : "") + (rev ? " premium36" : "")
       }
     >
+
       {rev > 0 && <PremiumNav tabs={tabs} active={tab} choose={chooseTab} name={me.display_name} role={roles[me.role]} logout={logout} needCount={needCount} pending={[...b.receipts,...b.payments].filter(waiting).length}/>}
       <header ref={menu} aria-label="Chức năng RiverGate">
         {rev > 0 && (
@@ -1005,6 +1009,6 @@ export default function Team() {
           </div>
         </Transfers>
       )}
-    </main>
+    </main></>
   );
 }

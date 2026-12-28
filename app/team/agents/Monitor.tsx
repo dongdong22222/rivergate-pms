@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { roles, stamp, type BranchKey } from "./model";
 import { businessNames, type BusinessKey } from "../businessMetrics";
 import type { Settings, Result } from "./runner";
+import { Track } from "../miso/Miso";
 import { agents } from "./service";
 import "./monitor.css";
 type Row = {
@@ -36,9 +37,11 @@ const label: Record<string, string> = {
 };
 export default function Monitor({
   scope,
+  activity,
   onResult,
 }: {
   scope: BusinessKey;
+  activity?: string;
   onResult: (s: Settings, r: Result | null) => void;
 }) {
   const [data, set] = useState<Status | null>(null),
@@ -47,6 +50,14 @@ export default function Monitor({
     [err, E] = useState(""),
     [msg, M] = useState(""),
     [now, N] = useState(Date.now);
+  const [running, U] = useState(false),
+    [step, J] = useState<{
+      stage: number;
+      status: string;
+      slot: number;
+      started: string;
+      ai_window: string | null;
+    } | null>(null);
   const seq = useRef(0),
     lock = useRef(false);
   async function read() {
@@ -62,6 +73,7 @@ export default function Monitor({
         age >= 0 &&
         age <= 720000 &&
         v.settings.enabled;
+      if (v.history[0]?.status !== "running") J(null);
       set(v);
       E("");
       N(Date.now());
@@ -84,9 +96,75 @@ export default function Monitor({
       clearInterval(t);
     };
   }, []);
+  useEffect(() => {
+    if (!running && data?.history[0]?.status !== "running") return;
+    let done = false,
+      t: ReturnType<typeof setTimeout>;
+    async function poll() {
+      if (done) return;
+      try {
+        const { row } = await agents<{ row: typeof step }>({ op: "progress" });
+        if (done) return;
+        if (
+          row &&
+          row.status === "running" &&
+          Date.now() - Date.parse(row.started) < 120000
+        )
+          J(row);
+        else if (!running) {
+          J(null);
+          if (!lock.current) void read();
+          return;
+        }
+      } catch {
+        return;
+      }
+      if (!done) t = setTimeout(poll, 1000);
+    }
+    void poll();
+    return () => {
+      done = true;
+      clearTimeout(t);
+    };
+  }, [running, data?.history[0]?.status]);
+  useEffect(() => {
+    if (!data?.settings.enabled || running) return;
+    let last = 0;
+    const timer = setInterval(() => {
+      const dt = Date.now() % 300000;
+      if (
+        document.hidden ||
+        lock.current ||
+        dt > 35000 ||
+        Date.now() - last < 3800
+      )
+        return;
+      last = Date.now();
+      void agents<{ row: typeof step }>({ op: "progress" })
+        .then(({ row }) => {
+          if (!row || lock.current) return;
+          if (
+            row.status === "running" &&
+            Date.now() - Date.parse(row.started) < 120000
+          ) {
+            J(row);
+            if (data.history[0]?.slot !== row.slot) void read();
+          } else if (
+            data.history[0]?.slot !== row.slot ||
+            data.history[0]?.status !== row.status
+          ) {
+            J(null);
+            void read();
+          }
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [data, running]);
   async function perform(s?: Settings) {
     if (lock.current) return;
     lock.current = true;
+    if (!s) U(true);
     B(true);
     E("");
     M("");
@@ -112,6 +190,8 @@ export default function Monitor({
       E(e instanceof Error ? e.message : "Chưa hoàn thành.");
     } finally {
       lock.current = false;
+      U(false);
+      J(null);
       B(false);
     }
   }
@@ -138,6 +218,37 @@ export default function Monitor({
         </div>
         <strong>{state}</strong>
       </div>
+      <Track
+        stage={
+          activity
+            ? activity.includes("AI")
+              ? 2
+              : 0
+            : (step?.stage ??
+              (running
+                ? 0
+                : h?.status === "done" || h?.status === "partial"
+                  ? 4
+                  : 0))
+        }
+        working={!!activity || running || !!step}
+        label={
+          activity ||
+          err ||
+          (step
+            ? [
+                "Đang đọc lịch và giá",
+                "Đang kiểm tra sức chứa",
+                step.ai_window
+                  ? "Đang lập kế hoạch AI"
+                  : "Đang tổng hợp ưu tiên",
+                "Đang lưu kết quả",
+              ][step.stage]
+            : running
+              ? "Đang yêu cầu kiểm tra"
+              : state)
+        }
+      />
       {err && <p role="alert">{err}</p>}
       {msg && <p role="status">{msg}</p>}
       {c && data && (

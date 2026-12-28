@@ -89,6 +89,15 @@ async function execute(db: DB) {
   };
   try {
     if (!valid(cfg)) throw Error();
+    async function step(stage: number) {
+      try {
+        await db
+          .from(log)
+          .update({ stage })
+          .eq("slot", slot)
+          .eq("status", "running");
+      } catch {}
+    }
     const day = vnToday();
     const history = (b: string) =>
       db
@@ -139,6 +148,7 @@ async function execute(db: DB) {
       market,
     }))
       if (v.error) warnings.push("Thiếu nguồn " + k);
+    await step(1);
     const now = Date.now(),
       result = analyze(
         unpack(pms.data.rows),
@@ -171,6 +181,7 @@ async function execute(db: DB) {
     });
     if (beats.error || policies.error)
       result.blocks = [...new Set([...result.blocks, "rem", "refined"])];
+    await step(2);
     if (ai) {
       try {
         result.advice = await advisor(db, result);
@@ -187,6 +198,7 @@ async function execute(db: DB) {
         message:
           "REM • " + businessNames[t.branch] + "\n" + t.title + "\n" + t.detail,
       }));
+    await step(3);
     const end = await db.rpc("rem72_finish", {
       p_slot: slot,
       p_result: result,
@@ -385,6 +397,16 @@ export async function POST(req: Request) {
           409,
         );
       return reply({ ok: true });
+    }
+    if (p.op === "progress") {
+      const r = await db
+        .from(log)
+        .select("slot,stage,status,started,ai_window")
+        .order("slot", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (r.error) return fail("Cần SQL V7.4.");
+      return reply({ row: r.data });
     }
     if (p.op === "status") {
       const [c, h, a, audit] = await Promise.all([

@@ -1,4 +1,5 @@
 "use client";
+import {action74} from "../miso/Miso";
 import { useEffect, useState } from "react";
 import { agents } from "../agents/service";
 import { notify } from "./notify";
@@ -348,6 +349,7 @@ export default function Autopilot({
           { ifAvailable: true },
           async (lock) => {
             if (!lock || stopped) return null;
+            action74("Đang kiểm tra gửi giá");
             return sendAuto(
               actor,
               {
@@ -363,6 +365,7 @@ export default function Autopilot({
           },
         );
         if (!r) return;
+        action74(r.verified&&r.count?"Noburi khớp "+r.count+" ô giá":r.unchanged?"Giá giữ nguyên":r.note?"Giá chưa gửi · xem Autopilot":"Chờ xác minh giá");
         if (stopped) return;
         if (r.verified && r.count)
           void notify(branch, true, true, [

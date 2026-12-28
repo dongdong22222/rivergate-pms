@@ -7,7 +7,7 @@ self.addEventListener("push",event=>{
   body:String(data.body||"Mở REM để xem thông báo.").slice(0,240),
   icon:"/rem/app192.png",badge:"/rem/app192.png",tag:String(data.tag||"rem").slice(0,100),
   data:{url:"/team"}
- }));
+ }).catch(()=>self.registration.showNotification("REM",{body:"Có cập nhật mới. Mở REM để xem.",data:{url:"/team"}})));
 });
 self.addEventListener("notificationclick",event=>{
  event.notification.close();
