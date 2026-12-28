@@ -1,5 +1,5 @@
 .tm .rgInbox {
-  color: #133b40;
+  color: var(--r71-deep,#133b40);
   max-width: 1420px;
   padding: 24px 20px 88px;
   margin: auto;
@@ -7,18 +7,18 @@
     15px/1.5 "Segoe UI",
     Arial,
     sans-serif;
-  --rim: #d8e6e6;
+  --rim: var(--r71-line,#d8e6e6);
 }
 .rgInbox h1 {
   font-size: 30px;
   line-height: 1.25;
   margin: 4px 0;
   letter-spacing: -0.7px;
-  color: #103d44;
+  color: var(--r71-deep,#103d44);
 }
 .rgInbox p {
   margin: 6px 0 18px;
-  color: #536d71;
+  color: var(--r71-muted,#536d71);
 }
 .riTop,
 .riActions,
@@ -36,7 +36,7 @@
 }
 .riTop small {
   font-weight: 700;
-  color: #016f62;
+  color: var(--r71-dark,#016f62);
   letter-spacing: 0.65px;
 }
 .tm .rgInbox button,
@@ -46,7 +46,7 @@
   border: 1px solid var(--rim);
   border-radius: 9px;
   padding: 10px 13px;
-  color: #20474c;
+  color: var(--r71-ink,#20474c);
   background: #fff;
   font:
     600 14px/1.25 "Segoe UI",
@@ -56,15 +56,15 @@
   min-width: 0;
 }
 .tm .rgInbox button:hover {
-  background: #e3f5ef;
+  background: var(--r71-wash,#e3f5ef);
 }
 .tm .rgInbox button.riPrimary {
-  background: #067669;
+  background: var(--r71-dark,#067669);
   color: white;
-  border-color: #067669;
+  border-color: var(--r71-dark,#067669);
 }
 .tm .rgInbox button.riPrimary:hover {
-  background: #00594e;
+  background: var(--r71-deep,#00594e);
 }
 .riEmpty,
 .riCards > div,
@@ -86,14 +86,14 @@
   width: 52px;
   height: 52px;
   border-radius: 17px;
-  background: #ddf5ef;
-  color: #006857;
+  background: var(--r71-wash,#ddf5ef);
+  color: var(--r71-dark,#006857);
   font-size: 32px;
   margin: auto;
 }
 .riNotice {
-  background: #def5ed;
-  color: #116a5c;
+  background: var(--r71-wash,#def5ed);
+  color: var(--r71-dark,#116a5c);
   margin: 12px 0;
   border-radius: 10px;
   padding: 12px;
@@ -112,7 +112,7 @@
   padding: 15px 18px;
 }
 .riCards > div:first-child {
-  background: #0d4147;
+  background: var(--r71-deep,#0d4147);
   color: #fff;
 }
 .riCards span {
@@ -135,8 +135,8 @@
   padding: 8px 10px;
 }
 .tm .rgInbox .riTabs button[aria-pressed="true"] {
-  background: #dff5ed;
-  color: #005e51;
+  background: var(--r71-wash,#dff5ed);
+  color: var(--r71-deep,#005e51);
 }
 .riTabs input,
 .riBar strong {
@@ -144,8 +144,8 @@
 }
 .riHelp {
   padding: 10px 17px;
-  background: #f1f7f8;
-  color: #405f64;
+  background: var(--r71-canvas,#f1f7f8);
+  color: var(--r71-body,#405f64);
 }
 .riBar {
   position: sticky;
@@ -169,15 +169,15 @@
   align-items: center;
   gap: 13px;
   padding: 14px 6px;
-  border-bottom: 1px solid #e5efef;
+  border-bottom: 1px solid var(--r71-wash,#e5efef);
   overflow-wrap: anywhere;
 }
 .riLine[data-active="true"] {
-  background: #ecfaf5;
+  background: var(--r71-canvas,#ecfaf5);
 }
 .riLine small {
   display: block;
-  color: #506b70;
+  color: var(--r71-muted,#506b70);
   font-size: 12.5px;
   margin: 3px 0;
 }
@@ -211,7 +211,7 @@
 .riLine input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: #007766;
+  accent-color: var(--r71-dark,#007766);
 }
 .rgInbox .riBlank {
   padding: 35px;
@@ -277,7 +277,7 @@
   margin: 16px 0 20px;
   padding: 19px 21px;
   background: white;
-  border: 1px solid #cbe2df;
+  border: 1px solid var(--r71-line,#cbe2df);
   border-radius: 15px;
   box-shadow: 0 3px 14px #12494205;
 }
@@ -287,13 +287,13 @@
     Arial,
     sans-serif;
   margin: 4px 0;
-  color: #143b42;
+  color: var(--r71-deep,#143b42);
 }
 .riBot h2 span {
   display: inline-block;
   vertical-align: middle;
-  background: #eef3f5;
-  color: #425b62;
+  background: var(--r71-wash,#eef3f5);
+  color: var(--r71-body,#425b62);
   padding: 5px 9px;
   font:
     600 13px "Segoe UI",
@@ -301,11 +301,11 @@
   border-radius: 20px;
 }
 .riBot h2 span[data-on="true"] {
-  background: #d4f8e6;
-  color: #07654e;
+  background: var(--r71-wash,#d4f8e6);
+  color: var(--r71-dark,#07654e);
 }
 .riBot .riActions select {
-  border: 1px solid #cbe2df;
+  border: 1px solid var(--r71-line,#cbe2df);
   border-radius: 9px;
   padding: 9px 11px;
   background: white;
@@ -315,7 +315,7 @@
     sans-serif;
   width: auto;
   min-height: 38px;
-  color: #173f45;
+  color: var(--r71-deep,#173f45);
 }
 .riBot p {
   margin: 7px 0 0;
@@ -324,17 +324,17 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   margin-top: 14px;
-  background: #f1f8f7;
+  background: var(--r71-canvas,#f1f8f7);
   border-radius: 12px;
   padding: 14px 16px;
   gap: 14px;
   font-size: 13px;
-  color: #426166;
+  color: var(--r71-body,#426166);
 }
 .riFigures strong {
   display: block;
   font-size: 18px;
-  color: #104f50;
+  color: var(--r71-dark,#104f50);
   font-variant-numeric: tabular-nums;
 }
 .riCaution,

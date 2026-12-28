@@ -10,7 +10,7 @@
   padding: 0;
   border: 0;
   border-radius: 24px 24px 0 0;
-  color: #133e43;
+  color: var(--r71-deep,#133e43);
   background: white;
   overscroll-behavior: contain;
 }
@@ -25,7 +25,7 @@
   height: 4px;
   border-radius: 4px;
   margin: 0 auto 9px;
-  background: #dae6e6;
+  background: var(--r71-line,#dae6e6);
 }
 .rdName {
   display: flex;
@@ -35,8 +35,8 @@
   margin-bottom: 13px;
 }
 .rdName button {
-  background: #f3f6f7;
-  color: #21474e;
+  background: var(--r71-canvas,#f3f6f7);
+  color: var(--r71-ink,#21474e);
   font: 24px/1 Arial;
   border: 0;
   border-radius: 50%;
@@ -56,7 +56,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #536b73;
+  color: var(--r71-muted,#536b73);
   border: 0;
   background: white;
   border-radius: 11px;
@@ -68,21 +68,21 @@
   min-height: 50px;
 }
 .rdMenu button {
-  background: #f1f6f6;
+  background: var(--r71-canvas,#f1f6f6);
   min-height: 70px;
   padding: 6px;
-  color: #164c53;
+  color: var(--r71-ink,#164c53);
   font-size: 13px;
   gap: 7px;
 }
 .rdMenu button svg {
-  color: #07796c;
+  color: var(--r71-accent,#07796c);
 }
 .remDock button[aria-current="page"],
 .remDock button.current,
 .rdMenu button[aria-current="page"] {
-  color: #006759;
-  background: #dcf6ee;
+  color: var(--r71-dark,#006759);
+  background: var(--r71-wash,#dcf6ee);
 }
 .rdMenu b,
 .remDock b {
@@ -134,7 +134,7 @@
     padding: calc(5px + var(--rdTop)) 10px 5px;
     min-height: 48px;
     align-items: center;
-    background: #0c343d;
+    background: var(--r71-deep,#0c343d);
   }
   .tm.pmsShell:is(.calendar, .moneyPage)
     > header
@@ -154,7 +154,7 @@
     font:
       600 13px/1.4 "Segoe UI",
       sans-serif;
-    border-left: 1px solid #527477;
+    border-left: 1px solid var(--r71-muted,#527477);
     min-width: 0;
     flex: 1;
     overflow: hidden;
@@ -189,7 +189,7 @@
     background: white;
     gap: 3px;
     padding: 5px 7px calc(6px + env(safe-area-inset-bottom));
-    border-top: 1px solid #d6e4e3;
+    border-top: 1px solid var(--r71-line,#d6e4e3);
     box-shadow: 0 -4px 18px #092d3510;
     height: var(--rdH);
     box-sizing: border-box;

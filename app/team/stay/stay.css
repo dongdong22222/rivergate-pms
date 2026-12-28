@@ -1,7 +1,7 @@
 .tm .stPage {
   max-width: 1100px;
   margin: 0 auto;
-  color: #133942;
+  color: var(--r71-deep,#133942);
   padding: 24px 14px 36px;
   font:
     14px/1.5 "Segoe UI",
@@ -25,7 +25,7 @@
 }
 .stPage p,
 .tm .stMark p {
-  color: #4a6570;
+  color: var(--r71-body,#4a6570);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -43,14 +43,14 @@
 .stInfo span {
   font-size: 11px;
   letter-spacing: 0.07em;
-  color: #14786e;
+  color: var(--r71-accent,#14786e);
   font-weight: 700;
 }
 .stPage button,
 .stFind input {
   border-radius: 10px;
-  border: 1px solid #cbdedc;
-  color: #13515a;
+  border: 1px solid var(--r71-line,#cbdedc);
+  color: var(--r71-dark,#13515a);
   background: white;
   font-weight: 600;
   font-size: 14px;
@@ -78,18 +78,18 @@
 }
 .stChips button[aria-pressed="true"] {
   color: white;
-  background: #0b6d66;
-  border-color: #0b6d66;
+  background: var(--r71-dark,#0b6d66);
+  border-color: var(--r71-dark,#0b6d66);
 }
 .stChips b {
-  background: #e8f3f1;
-  color: #164b4d;
+  background: var(--r71-wash,#e8f3f1);
+  color: var(--r71-ink,#164b4d);
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 12px;
 }
 .stChips button[aria-pressed="true"] b {
-  background: #c4f3e7;
+  background: var(--r71-line,#c4f3e7);
 }
 .tm .stPage .stGuide {
   margin-bottom: 16px;
@@ -99,7 +99,7 @@
   grid-template-columns: minmax(220px, 35%) minmax(0, 1fr);
   gap: 16px;
   align-items: center;
-  border: 1px solid #dbe7e6;
+  border: 1px solid var(--r71-line,#dbe7e6);
   border-radius: 16px;
   background: white;
   padding: 14px 14px 14px 21px;
@@ -121,12 +121,12 @@
 .stEmpty button {
   background: none;
   border: 0;
-  color: #067569;
+  color: var(--r71-dark,#067569);
   padding: 5px 0;
   font-size: 13px;
 }
 .stPage button:hover:not([aria-pressed="true"]) {
-  background: #e1f5ee;
+  background: var(--r71-wash,#e1f5ee);
 }
 .stPage button:focus-visible,
 .stMark button:focus-visible {
@@ -145,8 +145,8 @@
     sans-serif;
 }
 .tm .stMark[data-state="ok"] {
-  background: #e9f8f3;
-  --ink: #076559;
+  background: var(--r71-wash,#e9f8f3);
+  --ink: var(--r71-dark,#076559);
 }
 .tm .stMark[data-state="future"] {
   background: #eff5fa;
@@ -168,9 +168,9 @@
   margin-bottom: 4px;
 }
 .tm .stMark .stCheck {
-  border: 1px solid #c3dcd5;
+  border: 1px solid var(--r71-line,#c3dcd5);
   border-radius: 10px;
-  color: #0b5b53;
+  color: var(--r71-dark,#0b5b53);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -188,16 +188,16 @@
   border-radius: 5px;
   height: 18px;
   width: 18px;
-  border: 1.5px solid #458c83;
+  border: 1.5px solid var(--r71-muted,#458c83);
 }
 .stCheck[aria-checked="true"] i {
-  background: #087669;
+  background: var(--r71-dark,#087669);
   color: white;
 }
 .stHistory {
   margin-top: 8px;
   font-size: 12px;
-  color: #435e65;
+  color: var(--r71-body,#435e65);
   white-space: normal;
 }
 .stHistory summary {
@@ -303,19 +303,19 @@
   margin: 0;
   font-size: 13px;
   cursor: pointer;
-  color: #096d63;
+  color: var(--r71-dark,#096d63);
   white-space: nowrap;
 }
 .tm.calendar .rg.cal17 .shade .stPaper button {
   padding: 6px 8px;
-  border: 1px solid #bdded9;
-  background: #f5fcfa;
+  border: 1px solid var(--r71-line,#bdded9);
+  background: var(--r71-canvas,#f5fcfa);
   font-weight: 600;
 }
 .tm.calendar .rg.cal17 .shade .stPaper label input {
   width: 16px;
   height: 16px;
-  accent-color: #00786a;
+  accent-color: var(--r71-dark,#00786a);
   margin: 0;
 }
 .stPaper small {

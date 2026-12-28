@@ -43,6 +43,8 @@ import { registration, detail, account } from "./stay/record";
 import { Dock } from "./mobile/Dock";
 import "./mobile/phone.css";
 import "./premium36.css";
+import Appearance,{useLook} from "./Appearance";
+import "./studio71.css";
 type Send = (p: Record<string, unknown>) => Promise<boolean>;
 async function request(p: Record<string, unknown>) {
   const token = (await db().auth.getSession()).data.session?.access_token;
@@ -254,6 +256,7 @@ export default function Team() {
     [tab, T] = useState("Lịch"),
     [order, O] = useState(""),
     [epoch, E] = useState(0);
+  const look=useLook(state?.me.user_id||"");
   const [job, pick] = useState<Job>("in");
   const [selectedDay, chooseDay] = useState("");
   const [target, direct] = useState<Target | null>(null);
@@ -650,7 +653,7 @@ export default function Team() {
   };
   const tabs = allowedTabs(me);
   return (
-    <main
+    <main data-look={look.theme} data-motion={look.motion?"on":"off"} data-view={tab}
       className={
         "tm pmsShell " +
         (rev && tab === "Lịch" ? "calendar" : "moneyPage") +
@@ -684,6 +687,7 @@ export default function Team() {
           <small>RiverGate</small>
         </strong>
         <div className="rmPageLabel">{tab}</div>
+        {rev>0&&<Appearance look={look}/>}
         {rev > 0 && (
           <Center key={me.user_id} state={fresh || state} open={openNotice} />
         )}
@@ -937,7 +941,7 @@ export default function Team() {
                 }
               />
             )}
-            {tab === "AI Agents" && admin && <AgentCenter state={state} go={chooseTab} stale={stale}/>}
+            {tab === "AI Agents" && admin && <AgentCenter key={me.user_id} state={state} go={(t,branch)=>{if((t==="Lịch"||t==="Tổng quan")&&(branch==="rem"||branch==="refined"))setBranchView(branch);chooseTab(t)}} stale={stale}/>}
             {tab === "Dashboard" && admin && <BusinessDashboard state={state} go={chooseTab} stale={stale}/>}
             {tab === "Báo cáo" && mayReport(me) && <Dashboard state={state} />}
             {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (

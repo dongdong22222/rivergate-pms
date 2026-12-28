@@ -1,8 +1,8 @@
 .rvgUnits {
-  --edge: #dbe8e8;
-  --ink: #143d45;
-  --muted: #61777f;
-  --accent: #00796f;
+  --edge: var(--r71-line,#dbe8e8);
+  --ink: var(--r71-deep,#143d45);
+  --muted: var(--r71-muted,#61777f);
+  --accent: var(--r71-dark,#00796f);
   max-width: 1580px;
   padding: 18px 2vw;
   margin: auto;
@@ -25,7 +25,7 @@
 .rvgUnits h3 {
   font-size: 15px;
   margin: 20px 0 9px;
-  color: #075b56;
+  color: var(--r71-dark,#075b56);
   font-weight: bold;
 }
 .rvgUnits h3:first-child {
@@ -39,7 +39,7 @@
 }
 .rvgUnits :is(input, select, textarea, button) {
   font: inherit;
-  border: 1px solid #cddede;
+  border: 1px solid var(--r71-line,#cddede);
   background: white;
   color: var(--ink);
   border-radius: 8px;
@@ -48,7 +48,7 @@
   max-width: 100%;
 }
 .rvgUnits :is(input, select, textarea):focus {
-  outline: 2px solid #59c2b7;
+  outline: 2px solid var(--r71-bright,#59c2b7);
   outline-offset: 1px;
 }
 .rvgUnits button {
@@ -56,8 +56,8 @@
   white-space: nowrap;
 }
 .rvgUnits button:hover {
-  background: #f0faf9;
-  border-color: #7ac5bc;
+  background: var(--r71-canvas,#f0faf9);
+  border-color: var(--r71-soft,#7ac5bc);
 }
 .rvgUnits .pvPrimary {
   color: white;
@@ -65,7 +65,7 @@
   border-color: var(--accent);
 }
 .rvgUnits .pvPrimary:hover {
-  background: #075f57;
+  background: var(--r71-dark,#075f57);
 }
 .rvgUnits .pvLink {
   border: 0;
@@ -99,7 +99,7 @@
 }
 .rvgUnits .pvTabs {
   gap: 20px;
-  border-bottom: 1px solid #cddede;
+  border-bottom: 1px solid var(--r71-line,#cddede);
   margin-bottom: 20px;
 }
 .rvgUnits .pvTabs button {
@@ -136,20 +136,20 @@
   display: block;
   font-size: clamp(17px, 1.65vw, 26px);
   margin: 6px 0;
-  color: #0c5d59;
+  color: var(--r71-dark,#0c5d59);
   font-variant-numeric: tabular-nums;
   word-break: break-word;
 }
 .rvgUnits .pvMetrics > div:first-child {
-  background: #113f46;
-  color: #def5f4;
-  border-color: #113f46;
+  background: var(--r71-deep,#113f46);
+  color: var(--r71-wash,#def5f4);
+  border-color: var(--r71-deep,#113f46);
 }
 .rvgUnits .pvMetrics > div:first-child b {
   color: white;
 }
 .rvgUnits .pvMetrics > div:first-child small {
-  color: #b4deda;
+  color: var(--r71-line,#b4deda);
 }
 .rvgUnits .pvPanel {
   overflow: hidden;
@@ -167,7 +167,7 @@
   color: var(--accent);
 }
 .rvgUnits .pvStrip {
-  background: #f3f9f9;
+  background: var(--r71-canvas,#f3f9f9);
   font-size: 13px;
   padding: 10px 18px;
   color: var(--muted);
@@ -188,7 +188,7 @@
 }
 .rvgUnits :is(th, td) {
   padding: 10px 16px;
-  border-bottom: 1px solid #e6eeee;
+  border-bottom: 1px solid var(--r71-wash,#e6eeee);
   background: white;
   max-width: 340px;
   overflow: hidden;
@@ -199,7 +199,7 @@
   overflow-wrap: anywhere;
 }
 .rvgUnits tr:hover td {
-  background: #f6fbfb;
+  background: var(--r71-canvas,#f6fbfb);
 }
 .rvgUnits :is(th, td):first-child {
   position: sticky;
@@ -214,8 +214,8 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #eaf4f3;
-  color: #385a61;
+  background: var(--r71-wash,#eaf4f3);
+  color: var(--r71-body,#385a61);
   font-weight: bold;
   padding-block: 12px;
 }
@@ -274,7 +274,7 @@
 .rvgUnits details .pvLine {
   margin: 10px 0 0 18px;
   padding-top: 10px;
-  border-top: 1px solid #e8f1f1;
+  border-top: 1px solid var(--r71-wash,#e8f1f1);
 }
 .rvgUnits .pvShade {
   position: fixed;
@@ -302,7 +302,7 @@
 .rvgUnits .pvTop,
 .rvgUnits .pvFoot {
   padding: 16px 22px;
-  background: #f4fafa;
+  background: var(--r71-canvas,#f4fafa);
   border-bottom: 1px solid var(--edge);
 }
 .rvgUnits .pvTop button {
@@ -332,9 +332,9 @@
 }
 .rvgUnits .pvBody .pvInfo {
   padding: 12px 14px;
-  background: #e9f7f4;
+  background: var(--r71-wash,#e9f7f4);
   border-radius: 9px;
-  color: #195951;
+  color: var(--r71-ink,#195951);
 }
 .rvgUnits .pvGrid {
   display: grid;
@@ -347,7 +347,7 @@
   gap: 4px;
   font-weight: 600;
   font-size: 13px;
-  color: #385a61;
+  color: var(--r71-body,#385a61);
   min-width: 0;
 }
 .rvgUnits .pvBody :is(input, select, textarea) {
@@ -356,8 +356,8 @@
   font-weight: 400;
 }
 .rvgUnits .pvBody :is(input[readonly], input:disabled, select:disabled) {
-  background: #eef4f5;
-  color: #486568;
+  background: var(--r71-wash,#eef4f5);
+  color: var(--r71-body,#486568);
 }
 .rvgUnits .pvCharge {
   display: grid;

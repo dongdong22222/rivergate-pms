@@ -1,8 +1,8 @@
 .rvgDb {
-  --rim: #d8e6e7;
-  --dark: #123c43;
-  --teal: #00766c;
-  --muted: #57717a;
+  --rim: var(--r71-line,#d8e6e7);
+  --dark: var(--r71-deep,#123c43);
+  --teal: var(--r71-dark,#00766c);
+  --muted: var(--r71-muted,#57717a);
   max-width: 1660px;
   color: var(--dark);
   padding: 14px clamp(2px, 1.8vw, 35px) 44px;
@@ -39,7 +39,7 @@
 .rvgDb :is(button, input, select) {
   font: inherit;
   line-height: 1.3;
-  border: 1px solid #cedede;
+  border: 1px solid var(--r71-line,#cedede);
   background: white;
   color: var(--dark);
   border-radius: 8px;
@@ -52,10 +52,10 @@
   white-space: nowrap;
 }
 .rvgDb button:hover {
-  background: #e9f7f4;
+  background: var(--r71-wash,#e9f7f4);
 }
 .rvgDb :focus-visible {
-  outline: 2px solid #119b8f;
+  outline: 2px solid var(--r71-accent,#119b8f);
   outline-offset: 1px;
 }
 .rvgDb .dbLine,
@@ -121,7 +121,7 @@
 }
 .rvgDb .dbCompare .dbGroup {
   border: 0;
-  background: #e1eeee;
+  background: var(--r71-wash,#e1eeee);
 }
 .rvgDb .dbCompare button {
   background: transparent;
@@ -163,15 +163,15 @@
   overflow-wrap: anywhere;
 }
 .rvgDb .dbMetrics article:nth-child(3) {
-  background: #103f46;
-  color: #daf8ef;
-  border-color: #103f46;
+  background: var(--r71-deep,#103f46);
+  color: var(--r71-wash,#daf8ef);
+  border-color: var(--r71-deep,#103f46);
 }
 .rvgDb .dbMetrics article:nth-child(3) b {
   color: white;
 }
 .rvgDb .dbMetrics article:nth-child(3) small {
-  color: #bde6df;
+  color: var(--r71-line,#bde6df);
 }
 .rvgDb .dbDelta {
   font-size: 11.5px;
@@ -180,8 +180,8 @@
 }
 .rvgDb em {
   font-style: normal;
-  background: #def6ed;
-  color: #046a50;
+  background: var(--r71-wash,#def6ed);
+  color: var(--r71-dark,#046a50);
   padding: 3px 6px;
   display: inline-block;
   border-radius: 5px;
@@ -192,7 +192,7 @@
   color: #a43c2e;
 }
 .rvgDb .dbFlat {
-  background: #edf3f3;
+  background: var(--r71-wash,#edf3f3);
   color: var(--muted);
 }
 .rvgDb .dbCaution {
@@ -233,7 +233,7 @@
   width: 9px;
   height: 9px;
   border-radius: 2px;
-  background: #39b8a6;
+  background: var(--r71-bright,#39b8a6);
   margin-right: 6px;
 }
 .rvgDb .dbLegend span:nth-child(2):before {
@@ -278,7 +278,7 @@
   background: #168f830a;
 }
 .rvgDb .dbReadout {
-  background: #f2f7f8;
+  background: var(--r71-canvas,#f2f7f8);
   margin-top: 11px;
   border-radius: 8px;
   padding: 10px 12px;
@@ -333,7 +333,7 @@
 .rvgDb .dbAdr {
   margin-top: auto;
   padding-top: 13px;
-  border-top: 1px solid #e8efef;
+  border-top: 1px solid var(--r71-wash,#e8efef);
   font-size: 13px;
   color: var(--muted);
   display: flex;
@@ -353,7 +353,7 @@
   padding: 12px 18px;
 }
 .rvgDb .dbPanelTop {
-  border-bottom: 1px solid #e1ebeb;
+  border-bottom: 1px solid var(--r71-wash,#e1ebeb);
 }
 .rvgDb .dbTabs {
   display: flex;
@@ -368,8 +368,8 @@
   border: 0;
 }
 .rvgDb .dbTabs [aria-pressed="true"] {
-  background: #dbf4ed;
-  color: #00675c;
+  background: var(--r71-wash,#dbf4ed);
+  color: var(--r71-dark,#00675c);
 }
 .rvgDb .dbPanel > p {
   margin: 12px 20px;
@@ -406,7 +406,7 @@
   color: var(--dark);
 }
 .rvgDb :is(td, th) {
-  border-bottom: 1px solid #e6eeee;
+  border-bottom: 1px solid var(--r71-wash,#e6eeee);
   padding: 12px 16px;
   background: white;
 }
@@ -414,12 +414,12 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #edf5f5;
-  color: #416168;
+  background: var(--r71-wash,#edf5f5);
+  color: var(--r71-body,#416168);
   font-weight: 600;
 }
 .rvgDb tr:hover td {
-  background: #f4fbfa;
+  background: var(--r71-canvas,#f4fbfa);
 }
 .rvgDb :is(td, th):first-child {
   position: sticky;
@@ -438,7 +438,7 @@
   font-size: 11px;
 }
 .rvgDb .dbPositive {
-  color: #007c68;
+  color: var(--r71-dark,#007c68);
 }
 .rvgDb .dbLoss {
   color: #b7442f;

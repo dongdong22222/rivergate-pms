@@ -19,7 +19,7 @@
   border: 0;
   border-radius: 21px;
   box-shadow: 0 28px 96px #002c3633;
-  color: #113a41;
+  color: var(--r71-deep,#113a41);
   background: white;
   font:
     14px/1.45 "Segoe UI",
@@ -62,7 +62,7 @@ dialog.smRoot {
   justify-content: space-between;
 }
 .smRoot .smHeading {
-  background: #103b46;
+  background: var(--r71-deep,#103b46);
   color: white;
   padding: 17px 22px;
   justify-content: start;
@@ -78,7 +78,7 @@ dialog.smRoot {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.6px;
-  color: #93e3d5;
+  color: var(--r71-soft,#93e3d5);
 }
 .smRoot .smIcon {
   border-radius: 12px;
@@ -86,8 +86,8 @@ dialog.smRoot {
   height: 42px;
   display: grid;
   place-items: center;
-  color: #adede4;
-  background: #285561;
+  color: var(--r71-line,#adede4);
+  background: var(--r71-body,#285561);
 }
 .smIcon svg {
   width: 24px;
@@ -102,8 +102,8 @@ dialog.smRoot {
   background: white;
   min-height: 39px;
   border-radius: 10px;
-  border: 1px solid #cfdfdf;
-  color: #1c4148;
+  border: 1px solid var(--r71-line,#cfdfdf);
+  color: var(--r71-ink,#1c4148);
   padding: 8px 13px;
   min-width: 0;
   cursor: pointer;
@@ -114,12 +114,12 @@ dialog.smRoot {
 }
 .smRoot button:hover:not(:disabled) {
   filter: brightness(0.96);
-  border-color: #34857a;
+  border-color: var(--r71-accent,#34857a);
 }
 .smRoot button.smClose {
   margin-left: auto;
   color: white;
-  border: 1px solid #518088;
+  border: 1px solid var(--r71-muted,#518088);
   background: none;
   font-size: 23px;
   line-height: 1;
@@ -132,7 +132,7 @@ dialog.smRoot {
   min-height: 0;
 }
 .smTabs {
-  border-bottom: 1px solid #dce6e8;
+  border-bottom: 1px solid var(--r71-line,#dce6e8);
   display: flex;
   gap: 18px;
   margin-bottom: 14px;
@@ -141,12 +141,12 @@ dialog.smRoot {
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
-  color: #5b727a;
+  color: var(--r71-muted,#5b727a);
   padding: 6px 2px 11px;
 }
 .smRoot .smTabs button[aria-pressed="true"] {
-  color: #027366;
-  border-color: #04776a;
+  color: var(--r71-dark,#027366);
+  border-color: var(--r71-dark,#04776a);
 }
 .smRoot .smSearch {
   display: grid;
@@ -163,7 +163,7 @@ dialog.smRoot {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  color: #536a74;
+  color: var(--r71-muted,#536a74);
   font-size: 12px;
   font-weight: 600;
   min-width: 0;
@@ -183,8 +183,8 @@ dialog.smRoot {
 .smRoot .smMain,
 .soRow button {
   color: white;
-  background: #08786b;
-  border-color: #08786b;
+  background: var(--r71-accent,#08786b);
+  border-color: var(--r71-accent,#08786b);
   min-height: 41px;
   display: inline-flex;
   gap: 6px;
@@ -193,16 +193,16 @@ dialog.smRoot {
 }
 .smRoot .smNote,
 .soSummary {
-  background: #f1f6f8;
+  background: var(--r71-canvas,#f1f6f8);
   border-radius: 12px;
-  color: #45636e;
+  color: var(--r71-body,#45636e);
   font-size: 13px;
   padding: 14px 15px;
   margin: 15px 0 0;
 }
 .smRoot .smResult {
-  background: #e6f8f2;
-  color: #0e544d;
+  background: var(--r71-wash,#e6f8f2);
+  color: var(--r71-dark,#0e544d);
   border-radius: 13px;
   padding: 13px 17px;
   margin-top: 16px;
@@ -210,7 +210,7 @@ dialog.smRoot {
   gap: 7px;
 }
 .smRoot .smResult small {
-  color: #187568;
+  color: var(--r71-accent,#187568);
 }
 .smRoot .smResult h3 {
   font:
@@ -220,12 +220,12 @@ dialog.smRoot {
   letter-spacing: -0.45px;
 }
 .smRoot .smResult p {
-  color: #426966;
+  color: var(--r71-body,#426966);
   font-size: 13px;
 }
 .smResult > b {
   background: white;
-  color: #096b5c;
+  color: var(--r71-dark,#096b5c);
   padding: 5px 10px;
   border-radius: 16px;
   font-size: 12px;
@@ -235,7 +235,7 @@ dialog.smRoot {
   gap: 5px;
   justify-content: start;
   margin-top: 12px;
-  color: #506b72;
+  color: var(--r71-muted,#506b72);
   font-size: 12px;
 }
 .smChoices span {
@@ -248,18 +248,18 @@ dialog.smRoot {
   border-radius: 8px;
 }
 .smRoot .smChoices button[aria-pressed="true"] {
-  background: #123f49;
-  border-color: #123f49;
+  background: var(--r71-deep,#123f49);
+  border-color: var(--r71-deep,#123f49);
   color: white;
 }
 .smCompare {
   overflow-x: auto;
   margin: 14px 0 8px;
-  border: 1px solid #d6e4e5;
+  border: 1px solid var(--r71-line,#d6e4e5);
   border-radius: 12px;
 }
 .smGroup + .smGroup {
-  border-top: 1px solid #d7e4e6;
+  border-top: 1px solid var(--r71-line,#d7e4e6);
 }
 .smDate,
 .smLane,
@@ -268,10 +268,10 @@ dialog.smRoot {
   align-items: stretch;
   font-weight: 600;
   font-size: 12px;
-  color: #506771;
+  color: var(--r71-muted,#506771);
 }
 .smDate {
-  background: #f2f6f8;
+  background: var(--r71-canvas,#f2f6f8);
   text-align: center;
 }
 .smDate strong,
@@ -281,35 +281,35 @@ dialog.smRoot {
 }
 .smDate strong,
 .smLane > b {
-  background: #f2f6f8;
+  background: var(--r71-canvas,#f2f6f8);
   position: sticky;
   left: 0;
   z-index: 1;
   text-align: left;
   padding-left: 13px;
-  color: #173d46;
-  border-right: 1px solid #dae7e7;
+  color: var(--r71-deep,#173d46);
+  border-right: 1px solid var(--r71-line,#dae7e7);
 }
 .smGroup + .smGroup .smDate,
 .smGroup + .smGroup .smDate strong {
-  background: #ddf1ed;
-  color: #035c52;
+  background: var(--r71-wash,#ddf1ed);
+  color: var(--r71-dark,#035c52);
 }
 .smLane > b {
-  background: #fbfdfd;
+  background: var(--r71-canvas,#fbfdfd);
   display: flex;
   align-items: center;
 }
 .smLane {
   grid-template-columns: 85px 1fr;
-  border-top: 1px solid #e4eeee;
+  border-top: 1px solid var(--r71-wash,#e4eeee);
 }
 .smBeds {
   min-height: 38px;
   background-image: linear-gradient(
     to right,
     transparent calc(100% - 1px),
-    #e7efef calc(100% - 1px)
+    var(--r71-wash,#e7efef) calc(100% - 1px)
   );
   padding-block: 3px;
 }
@@ -340,21 +340,21 @@ dialog.smRoot {
   background: #e0ebf8;
 }
 .smBed.smFit {
-  background: #eefbf6;
-  color: #00715e;
-  border: 1.5px dashed #149379;
+  background: var(--r71-canvas,#eefbf6);
+  color: var(--r71-dark,#00715e);
+  border: 1.5px dashed var(--r71-accent,#149379);
   text-align: center;
 }
 .smChange {
   font-size: 13px;
   padding: 9px 0;
-  border-bottom: 1px solid #e4eeee;
+  border-bottom: 1px solid var(--r71-wash,#e4eeee);
   flex-wrap: wrap;
   gap: 5px;
-  color: #577079;
+  color: var(--r71-muted,#577079);
 }
 .smChange strong {
-  color: #183e47;
+  color: var(--r71-ink,#183e47);
 }
 .smChange small {
   font-size: 12px;
@@ -362,9 +362,9 @@ dialog.smRoot {
   margin-top: 2px;
 }
 .smChange b {
-  color: #12594f;
+  color: var(--r71-dark,#12594f);
   padding: 6px 10px;
-  background: #f2f8f6;
+  background: var(--r71-canvas,#f2f8f6);
   border-radius: 7px;
 }
 .smChange span {
@@ -372,7 +372,7 @@ dialog.smRoot {
 }
 .smPolicy {
   font-size: 12px;
-  color: #587078;
+  color: var(--r71-muted,#587078);
   margin-top: 14px;
 }
 .smPolicy summary {
@@ -383,10 +383,10 @@ dialog.smRoot {
   margin-top: 6px;
 }
 .smBottom {
-  border-top: 1px solid #dfebec;
+  border-top: 1px solid var(--r71-wash,#dfebec);
   padding: 13px 23px;
-  background: #fafdfd;
-  color: #516c71;
+  background: var(--r71-canvas,#fafdfd);
+  color: var(--r71-muted,#516c71);
   font-size: 13px;
 }
 .smBottom [role] {
@@ -400,8 +400,8 @@ dialog.smRoot {
 .soChoice {
   font-size: 13px;
   font-weight: 600;
-  color: #4a5f69;
-  background: #f0f6f7;
+  color: var(--r71-body,#4a5f69);
+  background: var(--r71-canvas,#f0f6f7);
   padding: 10px 12px;
   margin: 12px 0;
   border-radius: 10px;
@@ -443,20 +443,20 @@ dialog.smRoot {
   color: #214582;
 }
 .tm .stPage.soPage .soSummary {
-  background: #103e47;
+  background: var(--r71-deep,#103e47);
   color: white;
   margin-bottom: 14px;
   padding: 16px 18px;
   font-size: 17px;
 }
 .tm .stPage.soPage .soSummary p {
-  color: #c6e5e3;
+  color: var(--r71-line,#c6e5e3);
   margin-top: 6px;
 }
 .soRow {
   margin: 9px 0;
   padding: 14px 18px;
-  border: 1px solid #d9e7e7;
+  border: 1px solid var(--r71-line,#d9e7e7);
   border-radius: 14px;
   background: white;
   flex-wrap: wrap;
@@ -469,14 +469,14 @@ dialog.smRoot {
 .soRow summary {
   cursor: pointer;
   font-size: 12px;
-  color: #11685e;
+  color: var(--r71-dark,#11685e);
 }
 .tm .soPage .soRow h2 {
   font-size: 17px;
   font-weight: 650;
 }
 .tm .soPage .soRow button[aria-pressed="false"] {
-  background: #04786c;
+  background: var(--r71-dark,#04786c);
   color: white;
 }
 @media (max-width: 720px) {

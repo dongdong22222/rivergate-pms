@@ -2,14 +2,14 @@
   max-width: 1480px;
   margin: auto;
   padding: 10px clamp(2px, 1.5vw, 28px) 60px;
-  color: #143941;
+  color: var(--r71-deep,#143941);
   font:
     14px/1.48 "Segoe UI",
     Arial,
     sans-serif;
-  --muted: #526f79;
-  --rule: #dce7e8;
-  --brand: #087969;
+  --muted: var(--r71-muted,#526f79);
+  --rule: var(--r71-line,#dce7e8);
+  --brand: var(--r71-accent,#087969);
   overflow-wrap: anywhere;
 }
 .rgMoney * {
@@ -34,7 +34,7 @@
 }
 .rgMoney .mast small {
   font-weight: 700;
-  color: #087969;
+  color: var(--r71-accent,#087969);
   letter-spacing: 1.6px;
   font-size: 11px;
 }
@@ -78,12 +78,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .rgMoney .stats section:first-child {
-  background: #10444b;
-  color: #f3fffd;
-  border-color: #10444b;
+  background: var(--r71-deep,#10444b);
+  color: var(--r71-canvas,#f3fffd);
+  border-color: var(--r71-deep,#10444b);
 }
 .rgMoney .stats section:first-child small {
-  color: #aee4dc;
+  color: var(--r71-line,#aee4dc);
 }
 .rgMoney .stats strong,
 .rgMoney .rgmetrics strong {
@@ -103,7 +103,7 @@
   font-size: 12px;
 }
 .rgMoney .rgmetrics {
-  background: #edf9f6;
+  background: var(--r71-canvas,#edf9f6);
   border-radius: 10px;
   padding: 12px;
   font-size: 13px;
@@ -115,10 +115,10 @@
 }
 .rgMoney :is(button, input, select) {
   font: inherit;
-  border: 1px solid #cbdcde;
+  border: 1px solid var(--r71-line,#cbdcde);
   border-radius: 8px;
   background: white;
-  color: #19434c;
+  color: var(--r71-ink,#19434c);
   padding: 9px 11px;
   max-width: 100%;
 }
@@ -128,8 +128,8 @@
   font-size: 13px;
 }
 .rgMoney button:hover {
-  border-color: #138976;
-  background: #eaf9f5;
+  border-color: var(--r71-accent,#138976);
+  background: var(--r71-wash,#eaf9f5);
 }
 .rgMoney :is(.main, .bg-teal-700) {
   background: var(--brand);
@@ -137,7 +137,7 @@
   border-color: var(--brand);
 }
 .rgMoney :is(.main, .bg-teal-700):hover {
-  background: #045e53;
+  background: var(--r71-dark,#045e53);
   color: white;
 }
 .rgMoney button:disabled {
@@ -147,7 +147,7 @@
 .rgMoney label {
   font-size: 13px;
   display: block;
-  color: #365760;
+  color: var(--r71-body,#365760);
   font-weight: 600;
 }
 .rgMoney label :is(input, select) {
@@ -203,7 +203,7 @@
   gap: 12px;
   padding: 14px 12px;
   align-items: center;
-  border-bottom: 1px solid #e4eeee;
+  border-bottom: 1px solid var(--r71-wash,#e4eeee);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -214,12 +214,12 @@
   width: 100%;
   text-align: right;
   padding: 8px;
-  background: #fcfefe;
+  background: var(--r71-canvas,#fcfefe);
 }
 .rgMoney .heading {
-  background: #ebf3f4;
+  background: var(--r71-wash,#ebf3f4);
   font-size: 12px;
-  color: #45626a;
+  color: var(--r71-body,#45626a);
   font-weight: 600;
   border-radius: 9px 9px 0 0;
   padding-block: 10px;
@@ -234,8 +234,8 @@
   white-space: nowrap;
 }
 .rgMoney .in {
-  color: #076b58;
-  background: #dcf7ee;
+  color: var(--r71-dark,#076b58);
+  background: var(--r71-wash,#dcf7ee);
 }
 .rgMoney .out {
   color: #aa3a35;
@@ -249,7 +249,7 @@
   color: #b33732;
 }
 .rgMoney .green {
-  color: #077462;
+  color: var(--r71-dark,#077462);
 }
 .rgMoney article {
   border-top: 1px solid var(--rule);
@@ -268,8 +268,8 @@
 .rgMoney .empty {
   text-align: center;
   padding: 34px 8px;
-  color: #597982;
-  border: 1px dashed #d3e3e6;
+  color: var(--r71-muted,#597982);
+  border: 1px dashed var(--r71-line,#d3e3e6);
   border-radius: 10px;
 }
 .rgMoney details {
@@ -277,7 +277,7 @@
 }
 .rgMoney summary {
   cursor: pointer;
-  color: #007466;
+  color: var(--r71-dark,#007466);
 }
 .rgMoney details p {
   margin-top: 8px;
@@ -308,7 +308,7 @@
     content: attr(data-title);
     display: block;
     font-weight: 400;
-    color: #627a80;
+    color: var(--r71-muted,#627a80);
     font-size: 12px;
   }
   .rgMoney .ledgerGrid input {

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./login.css";
 
 const symbols = {
@@ -67,11 +67,13 @@ type Props = {
   onLogin: (form: FormData) => void;
 };
 export default function Login({ busy, message, onLogin }: Props) {
+  const [theme,setTheme]=useState("emerald");
+  useEffect(()=>{try{const t=localStorage.getItem("rem:look:gate");if(t&&["emerald","midnight","sand"].includes(t))setTheme(t)}catch{}},[]);
   const [show, setShow] = useState(false),
     [caps, setCaps] = useState(false);
   const warning = message !== "Vui lòng đăng nhập." ? message : "";
   return (
-    <main className="remGate" lang="vi">
+    <main className="remGate" data-look={theme} lang="vi">
       <div className="remScene">
         <div className="remMobileBrand" role="img" aria-label="REM" />
         <div className="remPlace">

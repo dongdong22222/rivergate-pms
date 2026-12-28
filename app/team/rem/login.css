@@ -15,9 +15,9 @@
   box-sizing: border-box;
 }
 .remGate {
-  --rem-ink: #0b383c;
-  --rem-sub: #566c70;
-  --rem-accent: #006f65;
+  --rem-ink: var(--r71-deep,#0b383c);
+  --rem-sub: var(--r71-muted,#566c70);
+  --rem-accent: var(--r71-dark,#006f65);
   display: grid;
   grid-template-columns: 54fr 46fr;
   min-height: 100vh;
@@ -46,7 +46,7 @@
   touch-action: manipulation;
 }
 .remGate :is(button, summary):focus-visible {
-  outline: 3px solid #16a594;
+  outline: 3px solid var(--r71-bright,#16a594);
   outline-offset: 3px;
 }
 .remGate svg {
@@ -69,7 +69,7 @@
       rgba(0, 23, 23, 0.06) 62%,
       rgba(1, 23, 25, 0.74) 100%
     ),
-    url("/rem/saigon.webp") 51% 50% / cover no-repeat #133f43;
+    url("/rem/saigon.webp") 51% 50% / cover no-repeat var(--r71-deep,#133f43);
 }
 .remPlace {
   padding: clamp(34px, 4.05vw, 84px);
@@ -142,7 +142,7 @@
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.045em;
-  color: #0b3337;
+  color: var(--r71-deep,#0b3337);
 }
 .remContent .remSub {
   margin-top: 10px;
@@ -156,13 +156,13 @@
 .remContent label {
   display: block;
   font-weight: 700;
-  color: #1b3a3e;
+  color: var(--r71-deep,#1b3a3e);
   margin-bottom: 8px;
   line-height: 1.5;
   font-size: 14px;
 }
 .remContent .remControl {
-  border: 1px solid #cedad8;
+  border: 1px solid var(--r71-line,#cedad8);
   border-radius: 11px;
   background: #fff;
   display: flex;
@@ -170,7 +170,7 @@
   gap: 12px;
   padding: 0 4px 0 16px;
   height: clamp(50px, 6.35vh, 58px);
-  color: #6b8384;
+  color: var(--r71-muted,#6b8384);
   transition:
     box-shadow 0.15s,
     border-color 0.15s;
@@ -180,9 +180,9 @@
   margin-top: 20px;
 }
 .remContent .remControl:focus-within {
-  border-color: #078e7f;
+  border-color: var(--r71-accent,#078e7f);
   box-shadow: 0 0 0 3px #078e7f19;
-  color: #00796c;
+  color: var(--r71-dark,#00796c);
 }
 .remContent input {
   display: block;
@@ -197,7 +197,7 @@
   border-radius: 5px;
 }
 .remContent input::placeholder {
-  color: #748689;
+  color: var(--r71-muted,#748689);
   opacity: 1;
 }
 .remContent input:-webkit-autofill {
@@ -215,11 +215,11 @@
   width: 42px;
   height: 42px;
   border-radius: 9px;
-  color: #547271;
+  color: var(--r71-muted,#547271);
 }
 .remContent .remEye:hover {
-  color: #006455;
-  background: #f0f7f5;
+  color: var(--r71-dark,#006455);
+  background: var(--r71-canvas,#f0f7f5);
 }
 .remContent .remSubmit {
   display: flex;
@@ -247,7 +247,7 @@
   cursor: wait;
 }
 .remContent .remSubmit:hover:not(:disabled) {
-  background: #005f56;
+  background: var(--r71-dark,#005f56);
 }
 .remContent .remSubmit:active:not(:disabled) {
   transform: translateY(1px);
@@ -286,7 +286,7 @@
 }
 .remContent .remHelp {
   margin-top: 17px;
-  color: #496464;
+  color: var(--r71-body,#496464);
   font-size: 13px;
 }
 .remHelp summary {
@@ -305,7 +305,7 @@
   display: none;
 }
 .remHelp summary:hover {
-  color: #006755;
+  color: var(--r71-dark,#006755);
 }
 .remHelp svg {
   width: 16px;
@@ -316,7 +316,7 @@
 }
 .remHelp p {
   padding: 10px 14px;
-  background: #eef6f4;
+  background: var(--r71-wash,#eef6f4);
   border-radius: 10px;
   line-height: 1.65;
 }
@@ -327,7 +327,7 @@
   align-items: flex-start;
   justify-content: center;
   font-size: 12px;
-  color: #536e6c;
+  color: var(--r71-muted,#536e6c);
   gap: 6px;
 }
 .remFoot svg {
@@ -350,7 +350,7 @@
   border-left: 1px solid #ffffff47;
   padding-left: 10px;
   font-size: 12px;
-  color: #c6eee6;
+  color: var(--r71-line,#c6eee6);
   letter-spacing: 0.01em;
   font-weight: 500;
 }

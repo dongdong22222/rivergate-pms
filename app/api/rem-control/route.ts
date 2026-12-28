@@ -1,3 +1,4 @@
+import {comparePlans} from "../../team/agents/decisions";
 import {createClient} from "@supabase/supabase-js";
 import {unpack} from "../../team/alerts/unpack";
 import {branchMetrics,previewGrid} from "../../team/control/model";
@@ -60,6 +61,15 @@ export async function POST(req:Request){
   if(u.error||!user)return json({error:"Phiên hết hạn."},401);
   const member=await db.from("rvg_members").select("role,enabled").eq("user_id",user.id).maybeSingle();
   if(member.error||member.data?.role!=="admin"||!member.data.enabled)return json({error:"Chỉ Admin."},403);
+  if(p.op==="planReview"){
+   const today=vnToday(),now=Date.now();
+   const history=await Promise.all((["rem","refined"] as const).map(async branch=>{
+    const r=await db.from(runs).select("finished_at,proposals,policy").eq("branch",branch).eq("status","done").order("finished_at",{ascending:false}).limit(2);
+    if(r.error)throw Error("history");
+    return comparePlans(branch,r.data??[],today,now);
+   }));
+   return json({today,rows:history.flat()});
+  }
   if(p.op==="status")return json(await status(db));
   if(p.op==="manager"){
    const today=vnToday(),now=Date.now();

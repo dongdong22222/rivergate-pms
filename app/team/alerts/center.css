@@ -2,15 +2,15 @@
   position: sticky;
   left: 0;
   z-index: 3;
-  border: 1px solid #416069;
-  background: #0c343d;
+  border: 1px solid var(--r71-body,#416069);
+  background: var(--r71-deep,#0c343d);
   min-width: 42px;
   justify-content: center;
   padding: 6px 12px;
   overflow: visible;
 }
 .tm.pmsShell > header button.remBell:hover {
-  background: #154c52;
+  background: var(--r71-ink,#154c52);
 }
 .remBell b {
   position: absolute;
@@ -33,8 +33,8 @@
   padding: 0;
   margin: 0;
   border: 0;
-  color: #12393f;
-  background: #f5f8f8;
+  color: var(--r71-deep,#12393f);
+  background: var(--r71-canvas,#f5f8f8);
   box-shadow: -16px 0 60px #123d4929;
   font:
     14px/1.44 "Segoe UI",
@@ -58,7 +58,7 @@
   background: none;
   padding: 0;
   margin: 0;
-  color: #067368;
+  color: var(--r71-dark,#067368);
   font-size: 13px;
   border: none;
   border-radius: 6px;
@@ -66,8 +66,8 @@
   line-height: 1.45;
 }
 .tm.pmsShell > header .remPanel button:hover {
-  color: #074548;
-  background: #ecf5f2;
+  color: var(--r71-deep,#074548);
+  background: var(--r71-wash,#ecf5f2);
 }
 .tm .remPanel button:focus-visible {
   outline: 2px solid #e79443;
@@ -108,7 +108,7 @@
 .tm.pmsShell > header .remPanel .remX {
   font: 24px/1 Arial;
   color: white;
-  border: 1px solid #698687;
+  border: 1px solid var(--r71-muted,#698687);
   width: 34px;
   height: 34px;
   justify-content: center;
@@ -122,18 +122,18 @@
 }
 .tm.pmsShell > header .remModes button {
   padding: 6px 8px;
-  color: #516972;
+  color: var(--r71-muted,#516972);
   font-size: 12px;
 }
 .tm.pmsShell > header .remModes button[aria-pressed="true"] {
-  background: #d9f4eb;
-  color: #006354;
+  background: var(--r71-wash,#d9f4eb);
+  color: var(--r71-dark,#006354);
 }
 .remRead {
   padding: 7px 20px 12px;
   background: white;
   font-size: 13px;
-  border-bottom: 1px solid #dae6e4;
+  border-bottom: 1px solid var(--r71-line,#dae6e4);
 }
 .remRead label {
   display: flex;
@@ -142,7 +142,7 @@
   cursor: pointer;
 }
 .remRead input {
-  accent-color: #087568;
+  accent-color: var(--r71-dark,#087568);
   margin: 0;
   width: 15px;
   height: 15px;
@@ -156,12 +156,12 @@
 .remStack article {
   background: white;
   padding: 13px 16px;
-  border: 1px solid #dde8e6;
+  border: 1px solid var(--r71-line,#dde8e6);
   border-left: 3px solid var(--accent);
   border-radius: 12px;
   margin: 0 0 10px;
-  --accent: #087a73;
-  --soft: #dcf4ed;
+  --accent: var(--r71-accent,#087a73);
+  --soft: var(--r71-wash,#dcf4ed);
 }
 .remStack [data-level="0"] {
   --accent: #b63042;
@@ -172,8 +172,8 @@
   --soft: #fff1db;
 }
 .remStack [data-read="true"] {
-  border-left-color: #d0dcda;
-  background: #f9fbfb;
+  border-left-color: var(--r71-line,#d0dcda);
+  background: var(--r71-canvas,#f9fbfb);
 }
 .remLine {
   justify-content: flex-start;
@@ -189,15 +189,15 @@
 .remLine em {
   font-size: 12px;
   font-style: normal;
-  color: #657d81;
+  color: var(--r71-muted,#657d81);
 }
 .tm.pmsShell > header .remLine button {
   margin-left: auto;
   width: 28px;
   height: 25px;
   justify-content: center;
-  color: #077266;
-  border: 1px solid #d1e8e4;
+  color: var(--r71-dark,#077266);
+  border: 1px solid var(--r71-line,#d1e8e4);
 }
 .tm.pmsShell > header .remPanel button.remGo {
   display: block;
@@ -210,7 +210,7 @@
 .tm.pmsShell > header .remStack .remGo strong,
 .remQuiet strong {
   font-size: 16px;
-  color: #153940;
+  color: var(--r71-deep,#153940);
   display: block;
   letter-spacing: 0;
   white-space: normal;
@@ -219,7 +219,7 @@
 .remGo p,
 .remQuiet p,
 .remControls p {
-  color: #566a70;
+  color: var(--r71-muted,#566a70);
   font-size: 13px;
   font-weight: 400;
   margin: 3px 0 8px;
@@ -229,7 +229,7 @@
   font-size: 12px;
 }
 .remControls {
-  border-top: 1px solid #dae6e4;
+  border-top: 1px solid var(--r71-line,#dae6e4);
   background: white;
   padding: 14px 18px max(env(safe-area-inset-bottom), 14px);
 }
@@ -240,11 +240,11 @@
 .tm.pmsShell > header .remControls strong {
   font-size: 14px;
   letter-spacing: 0;
-  color: #16393f;
+  color: var(--r71-deep,#16393f);
 }
 .tm.pmsShell > header .remControls button,
 .tm.pmsShell > header button.remMore {
-  border: 1px solid #d2e4df;
+  border: 1px solid var(--r71-line,#d2e4df);
   padding: 6px 10px;
   white-space: nowrap;
 }
@@ -252,7 +252,7 @@
   margin-left: auto;
 }
 .tm.pmsShell > header .remControls button[aria-checked="true"] {
-  background: #08776e;
+  background: var(--r71-dark,#08776e);
   color: white;
 }
 .remQuiet {
@@ -261,7 +261,7 @@
 }
 .remQuiet svg {
   margin: auto auto 10px;
-  color: #088573;
+  color: var(--r71-accent,#088573);
 }
 @media (prefers-reduced-motion: no-preference) {
   .remCenter[open] {
@@ -287,17 +287,17 @@
   }
 }
 .remStack summary {
-  color: #123a40;
+  color: var(--r71-deep,#123a40);
   font-size: 15px;
   font-weight: bold;
   margin-top: 9px;
   cursor: pointer;
 }
 .remStack summary::marker {
-  color: #087568;
+  color: var(--r71-dark,#087568);
 }
 .tm.pmsShell > header .remStack details .remGo {
-  border-top: 1px solid #e2ecea;
+  border-top: 1px solid var(--r71-wash,#e2ecea);
   margin-top: 10px;
   border-radius: 0;
 }

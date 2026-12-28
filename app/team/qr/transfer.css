@@ -4,23 +4,23 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  background: #e0f6f1;
-  color: #006556;
-  border: 1px solid #aadfd3;
+  background: var(--r71-wash,#e0f6f1);
+  color: var(--r71-dark,#006556);
+  border: 1px solid var(--r71-soft,#aadfd3);
   padding: 7px 11px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 650;
 }
 .tm .rqOpen:hover:not(:disabled) {
-  background: #c4eee6;
+  background: var(--r71-line,#c4eee6);
 }
 .tm .rqOpen:disabled {
   opacity: 0.55;
 }
 .tm .rqSetup {
-  border: 1px solid #cce2df;
-  background: #f6fbfa;
+  border: 1px solid var(--r71-line,#cce2df);
+  background: var(--r71-canvas,#f6fbfa);
   margin: 10px 0;
   border-radius: 12px;
   padding: 12px;
@@ -30,19 +30,19 @@
 }
 .tm .rqSetup small {
   font-size: 12px;
-  color: #42646a;
+  color: var(--r71-body,#42646a);
   overflow-wrap: anywhere;
   white-space: normal;
 }
 .tm .rqSetup .rqOpen {
   color: white;
-  background: #087869;
-  border-color: #087869;
+  background: var(--r71-accent,#087869);
+  border-color: var(--r71-accent,#087869);
   min-height: 42px;
   font-size: 14px;
 }
 .tm .rqSetup .rqOpen:hover:not(:disabled) {
-  background: #006051;
+  background: var(--r71-dark,#006051);
 }
 .tm .rqLine {
   display: flex;
@@ -79,7 +79,7 @@
 }
 .tm .rqLine b {
   font-size: 14px;
-  color: #18454d;
+  color: var(--r71-ink,#18454d);
 }
 .tm .rqSetup .rqFields + small {
   display: block;
@@ -100,7 +100,7 @@
   overscroll-behavior: contain;
   border-radius: 20px;
   background: white;
-  color: #102f39;
+  color: var(--r71-deep,#102f39);
   font:
     14px/1.45 Arial,
     sans-serif;
@@ -114,7 +114,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #103b45;
+  background: var(--r71-deep,#103b45);
   color: white;
   font-size: 12px;
   letter-spacing: 1.15px;
@@ -124,7 +124,7 @@
   z-index: 1;
 }
 .rqDialog .rqTop span {
-  color: #91e6d3;
+  color: var(--r71-soft,#91e6d3);
   letter-spacing: 0.6px;
 }
 .rqDialog .rqTop button {
@@ -146,18 +146,18 @@
   gap: 4px;
   flex-wrap: wrap;
   padding: 8px 18px;
-  background: #eff8f6;
+  background: var(--r71-canvas,#eff8f6);
   font-size: 13px;
-  color: #2d575c;
+  color: var(--r71-body,#2d575c);
 }
 .rqDialog .rqMonth input {
-  border: 1px solid #cddfdf;
+  border: 1px solid var(--r71-line,#cddfdf);
   border-radius: 7px;
   background: white;
   max-width: 100%;
   min-width: 0;
   padding: 5px 8px;
-  color: #0b4544;
+  color: var(--r71-deep,#0b4544);
   font-size: 14px;
 }
 .rqDialog > p {
@@ -179,12 +179,12 @@
 }
 .rqCode p {
   font-size: 13px;
-  color: #4d6c73;
+  color: var(--r71-muted,#4d6c73);
   margin: 3px auto;
 }
 .rqCode strong {
   font-size: 27px;
-  color: #007566;
+  color: var(--r71-dark,#007566);
   display: block;
   font-weight: 750;
   margin-top: 6px;
@@ -202,7 +202,7 @@
   margin: 0;
   padding: 9px 13px;
   border-radius: 12px;
-  background: #f2f8f7;
+  background: var(--r71-canvas,#f2f8f7);
   font-size: 13px;
 }
 .rqCode dl > div {
@@ -212,7 +212,7 @@
   padding: 3px 0;
 }
 .rqCode dt {
-  color: #546d74;
+  color: var(--r71-muted,#546d74);
   white-space: nowrap;
 }
 .rqCode dd {
@@ -235,17 +235,17 @@
   background: white;
   font-size: 13px;
   font-weight: 600;
-  border: 1px solid #c6dadb;
-  color: #1a4951;
+  border: 1px solid var(--r71-line,#c6dadb);
+  color: var(--r71-ink,#1a4951);
   text-decoration: none;
 }
 .rqCode .rqBtns a {
   color: white;
-  background: #047868;
-  border-color: #047868;
+  background: var(--r71-dark,#047868);
+  border-color: var(--r71-dark,#047868);
 }
 .rqCode .rqBtns :is(button, a):hover {
-  border-color: #007565;
+  border-color: var(--r71-dark,#007565);
 }
 .rqCode .rqHint {
   margin: 12px 0 0;
