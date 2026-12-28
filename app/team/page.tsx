@@ -32,6 +32,7 @@ import { waiting } from "./ledger";
 import Properties from "./Properties";
 import Dashboard from "./Dashboard";
 import BusinessDashboard from "./BusinessDashboard";
+import AgentCenter from "./agents/AgentCenter";
 import { mayReport } from "./insights";
 import { labels, roles, defaults, type State, type Member } from "./model";
 import "./team.css";
@@ -222,6 +223,7 @@ function allowedTabs(me:Member):string[] {
   return [
     "Lịch",
     admin && "Dashboard",
+    admin && "AI Agents",
     admin && "Nhận đơn OTA",
     admin && "Giá OTA",
     "Tổng quan",
@@ -935,6 +937,7 @@ export default function Team() {
                 }
               />
             )}
+            {tab === "AI Agents" && admin && <AgentCenter state={state} go={chooseTab} stale={stale}/>}
             {tab === "Dashboard" && admin && <BusinessDashboard state={state} go={chooseTab} stale={stale}/>}
             {tab === "Báo cáo" && mayReport(me) && <Dashboard state={state} />}
             {(tab === "Chi phí" || tab === "Căn hộ") && can("expenses") && (

@@ -121,18 +121,45 @@ export async function POST(req:Request){
    return json({branch:p.branch,today,revision:data.rev,market:m?.status||"Không có nguồn thị trường lưu hôm nay.",rows:previewGrid(unpack(data.rows),p.branch,today,cfg,m,Date.now()),mode:"dry-run"});
   }
   if(p.op==="ask"){
-   const topics={health:"Tình trạng hệ thống và bước kiểm tra ưu tiên?",revenue:"Tóm tắt Gross và công suất tháng đến hiện tại, lưu ý thiếu dữ liệu?",price:"Đánh giá tình trạng phân tích và xác minh giá; cần chú ý gì?",errors:"Cần kiểm tra lỗi và mất tín hiệu ở đâu?"} as const;
+   const topics={health:"Tình trạng hệ thống và bước kiểm tra ưu tiên?",revenue:"Tóm tắt Gross và công suất tháng đến hiện tại, lưu ý thiếu dữ liệu?",price:"Đánh giá tình trạng phân tích và xác minh giá; cần chú ý gì?",errors:"Cần kiểm tra lỗi và mất tín hiệu ở đâu?",
+   "agent-director":"Bạn là Director AI. Lập kế hoạch ưu tiên cho hôm nay, giao nhiệm vụ cho các vai trò và chỉ rõ điều kiện kiểm tra kết quả.",
+   "agent-market":"Bạn là Market AI. Đánh giá dữ liệu thị trường có sẵn, độ tươi và thiếu sót; nếu thiếu dữ liệu cạnh tranh, nêu cần thu thập gì, không bịa giá.",
+   "agent-revenue":"Bạn là Revenue AI. Phân tích Gross, công suất và nhu cầu; nêu cơ hội và chỉ số cần kiểm tra, không đặt mức giá khi chưa xác minh giá sàn.",
+   "agent-sales":"Bạn là Sales AI. Phân tích cơ hội bán phòng từ dữ liệu tồn và đề xuất kiểm tra chiến lược, không tự mở bán, không suy số phòng trống từ OTA.",
+   "agent-operations":"Bạn là Operations AI. Xác định ưu tiên xếp phòng và xác minh PMS, không tự xếp hoặc thay đổi booking.",
+   "agent-finance":"Bạn là Finance AI. Phân tích chỉ số tài chính kế toán REM, phân biệt Gross và thực nhận, thiếu chi phí và phí OTA, không chuyển tiền.",
+   "agent-ota":"Bạn là OTA AI. Kiểm tra trạng thái Autopilot, quy tắc kênh và xác minh, không gửi lại giá hoặc thay đổi tồn.",
+   "agent-customer":"Bạn là Customer AI. Lập checklist hỗ trợ khách đến/đang ở và yêu cầu thông tin cần xác minh. Không tự nhắn, không nêu dữ liệu cá nhân.",
+   "agent-security":"Bạn là Security AI. Kiểm tra tín hiệu và trạng thái lỗi, ưu tiên cách xác minh và phục hồi an toàn, không thực thi hoặc vô hiệu hóa bảo mật."
+   } as const;
    if(typeof p.topic!=="string"||!Object.hasOwn(topics,p.topic))return json({error:"Chọn câu hỏi có sẵn."},400);
+   const agent=p.topic.startsWith("agent-");
+   const branch=agent?p.branch:"all";
+   if(agent&&(typeof branch!=="string"||!["all","rem","refined","benthanh","hikari","vinhome","phanthiet"].includes(branch)))return json({error:"Chi nhánh không hợp lệ."},400);
    const key=process.env.OPENAI_API_KEY;if(!key)return json({error:"Chưa có OPENAI_API_KEY."},503);
    const current=await status(db);
    const context={today:current.today,metrics:current.metrics,counts:current.counts,
     heartbeats:current.heartbeats,policies:current.policies,
     jobs:current.jobs,runs:Object.fromEntries(Object.entries(current.runs).map(([k,v])=>[k,v?{status:v.status,started_at:v.started_at,finished_at:v.finished_at}:null])),
     push:current.push,telegram:current.telegram,warnings:current.warnings};
+   let extra:unknown=null;
+   if(agent){
+    const [market,calendars]=await Promise.all([db.from("rvg_price_autopilot_market").select("result").eq("day",current.today).maybeSingle(),db.from(rev52Table).select("branch,payload").eq("kind","calendar")]);
+    // Only a cache status, never infer actual competitor prices or fresh public availability.
+    const cache=market.error?null:market.data?.result;
+    extra={scope:branch,marketCache:cache?{status:typeof cache.status==="string"?cache.status.slice(0,120):"Có bản ghi",quoteCount:Array.isArray(cache.quotes)?cache.quotes.length:null}:null,
+      facility:current.facilities.filter(f=>branch==="all"||f.key===branch),
+      occupancy:calendars.error?null:propertyKeys.filter(k=>branch==="all"||k===branch).map(k=>{
+        const cal=calendars.data?.find(r=>r.branch===k)?.payload as Calendar52|undefined;
+        const v=combine52(k,current.today,cal??null,null,Date.now());
+        return {branch:k,live:v.live,host:isHost(k),rows:v.live?v.cells.filter(r=>r.date===current.today).map(r=>({room:r.room,unit:r.unit,pms:r.pms?{booked:r.pms.booked,total:r.pms.total,free:r.pms.free}:null,closed:r.closed,available:r.available})):[]};
+      })};
+   }
+   const scopedContext=agent&&branch!=="all"?{today:current.today,metrics:current.metrics?.branches.find(b=>b.branch===branch)??null,heartbeats:current.heartbeats?.filter(h=>h.source===branch)??null,policy:current.policies?.[branch]??null,run:context.runs[branch]??null,warnings:current.warnings}:context;
    const q=await db.rpc("rvg_take_price_ai_quota",{p_day:current.today});
    if(q.error||typeof q.data!=="number"||q.data<1)return json({error:"Chưa ghi nhận được lượt AI. Không gọi API."},503);
    const r=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-    body:JSON.stringify({model:process.env.REM_AI_MODEL||"gpt-6.1-terra",store:false,max_output_tokens:900,instructions:"Trợ lý điều hành REM. Trả lời ngắn, tiếng Việt, chỉ dựa trên dữ liệu tổng hợp được cung cấp. Không suy ra giá public đã lên OTA, không giả định phần thiếu là 0, không kết luận VPS đang chạy chỉ từ cron hoặc dữ liệu cũ. Gross PMS không phải thực nhận. Lỗi trong ngày không nhất thiết còn tồn tại. Không đề xuất tự gửi lại giá chưa xác minh. Không thực hiện thao tác. Không bịa dữ liệu hoặc giá cạnh tranh.",input:JSON.stringify({question:topics[p.topic as keyof typeof topics],context})}),signal:AbortSignal.timeout(45000)});
+    body:JSON.stringify({model:process.env.REM_AI_MODEL||"gpt-6.1-terra",store:false,max_output_tokens:900,instructions:"Trợ lý điều hành REM. Trả lời ngắn, tiếng Việt, chỉ dựa trên dữ liệu tổng hợp được cung cấp. Không suy ra giá public đã lên OTA, không giả định phần thiếu là 0, không kết luận VPS đang chạy chỉ từ cron hoặc dữ liệu cũ. Gross PMS không phải thực nhận. Lỗi trong ngày không nhất thiết còn tồn tại. Không đề xuất tự gửi lại giá chưa xác minh. Không thực hiện thao tác. Không bịa dữ liệu hoặc giá cạnh tranh. Với yêu cầu theo chi nhánh, chỉ dùng dữ liệu gắn đúng cơ sở; không dùng tổng hệ thống thay số riêng. Tối đa 5 mục: bằng chứng, ưu tiên, hành động cần người duyệt, điều kiện kiểm tra, thiếu dữ liệu.",input:JSON.stringify({question:topics[p.topic as keyof typeof topics],scope:branch,context:scopedContext,extra})}),signal:AbortSignal.timeout(45000)});
    if(!r.ok)return json({error:"AI chưa trả lời (HTTP "+r.status+"). Không tự gọi lại."},502);
    const reply=await r.json();
    const answer=(Array.isArray(reply.output)?reply.output:[]).flatMap((x:any)=>x?.type==="message"&&Array.isArray(x.content)?x.content:[]).filter((x:any)=>x?.type==="output_text"&&typeof x.text==="string").map((x:any)=>x.text).join("\n").slice(0,5000);
