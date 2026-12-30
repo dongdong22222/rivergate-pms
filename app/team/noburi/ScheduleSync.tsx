@@ -1,4 +1,5 @@
 "use client";
+import {Owners75a} from "./Owners75a";
 import { dispatch73 } from "./dispatch73";
 import { useState, useEffect, useMemo } from "react";
 import type { Branch } from "../branches";
@@ -137,6 +138,7 @@ export default function ScheduleSync({
   }
   return (
     <section className="sync34">
+      {branch==="rem" && <Owners75a {...{actor,board,today,send,disabled:disabled||busy}}/>}
       <div className="sync34head">
         <div>
           <span className="sync34tag">

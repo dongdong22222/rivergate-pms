@@ -1,6 +1,6 @@
 "use client";
-import {Panel75,type Audit75} from "./Panel75";
-import {action74} from "../miso/Miso";
+import { Panel75, type Audit75 } from "./Panel75";
+import { action74 } from "../miso/Miso";
 import { useEffect, useState } from "react";
 import { agents } from "../agents/service";
 import { notify } from "./notify";
@@ -66,14 +66,19 @@ function sendAuto(
   actor: string,
   body: object,
   branch: Branch,
-): Promise<Audit75 & {
-  note?: string;
-  accepted?: boolean;
-  verified?: boolean;
-  unchanged?: boolean;
-  count?: number;
-  skipped?: number;
-}> {
+): Promise<
+  Audit75 & {
+    note?: string;
+    accepted?: boolean;
+    verified?: boolean;
+    unchanged?: boolean;
+    count?: number;
+    at?: number;
+    cached?: boolean;
+    remaining?: number;
+    skipped?: number;
+  }
+> {
   return new Promise((resolve, reject) => {
     if (window.location.origin !== "https://rivergate-pms.vercel.app") {
       reject(Error("Mở REM chính thức để tự gửi."));
@@ -292,7 +297,8 @@ export default function Autopilot({
               public73: p.price,
               rate: branch === "rem" ? Math.ceil(p.price / 0.6) : item.base,
               capacity: p.demand.capacity,
-              ota75:p.demand.ota75, issue75:p.demand.issue75,
+              ota75: p.demand.ota75,
+              issue75: p.demand.issue75,
               booked: p.demand.assigned + p.demand.pending,
             },
           ]
@@ -357,7 +363,8 @@ export default function Autopilot({
               {
                 runId: run.id,
                 finished: Date.parse(run.finished_at!),
-                rows: safePlan, protocol75:true,
+                rows: safePlan,
+                protocol75a: true,
                 floors,
                 down: saved.down,
                 up: saved.up,
@@ -367,11 +374,23 @@ export default function Autopilot({
           },
         );
         if (!r) return;
-        action74(r.verified&&r.count?"Noburi khớp "+r.count+" ô giá":r.unchanged?"Giá giữ nguyên":r.note?"Giá chưa gửi · xem Autopilot":"Chờ xác minh giá");
+        action74(
+          r.verified && r.count
+            ? "Noburi khớp " + r.count + " ô giá"
+            : r.unchanged
+              ? "Giá giữ nguyên"
+              : r.note
+                ? "Giá chưa gửi · xem Autopilot"
+                : "Chờ xác minh giá",
+        );
         if (stopped) return;
-        if (r.verified && r.count)
+        if (r.verified && r.count && !r.cached)
           void notify(branch, true, true, [
-            { id: run.id, kind: "price", count: r.count },
+            {
+              id: branch === "rem" && r.at ? run.id + ":" + r.at : run.id,
+              kind: "price",
+              count: r.count,
+            },
           ]);
         else if (r.note && r.note !== "autoApprove")
           void notify(branch, true, true, [
@@ -385,7 +404,12 @@ export default function Autopilot({
               : r.note
                 ? "Chưa gửi: " + r.note
                 : r.verified
-                  ? "Đã gửi " + r.count + " ô; giá gốc đọc lại khớp. Chờ OTA."
+                  ? "Đã gửi " +
+                    r.count +
+                    " ô; giá gốc đọc lại khớp. Chờ OTA." +
+                    (r.remaining
+                      ? " Còn " + r.remaining + " ô chờ lượt kế tiếp."
+                      : "")
                   : r.unchanged
                     ? "Không có thay đổi đủ điều kiện; bỏ qua " +
                       r.skipped +
@@ -495,15 +519,146 @@ export default function Autopilot({
           Giá OTA của chi nhánh mở.
         </div>
       )}
-      {branch==="rem" && run && <Panel75 key={run.id} check={async()=>{
-        const age=Date.now()-Date.parse(run.finished_at||"");
-        if(run.policy?._ap31?.engine!==PRICING_ENGINE||!Number.isFinite(age)||age<0||age>3600000)throw Error("Chờ kế hoạch V7.5 mới hoặc tạo đề xuất mới.");
-        if(dirty||!data)throw Error("Hãy lưu cấu hình trước.");
-        const policy=data.policy;
-        return sendAuto(actor,{cmd:"audit75",down:policy.down,up:policy.up,
-          floors:Object.fromEntries(Object.entries(policy.floors).map(([k,v])=>[k,Math.ceil(Number(v)/0.6)])),
-          rows:rows.map(p=>({room:p.room,date:p.date,capacity:p.demand.capacity,booked:p.demand.assigned+p.demand.pending,ota75:p.demand.ota75,issue75:p.demand.issue75,rate:p.price?Math.ceil(p.price/0.6):null}))},branch);
-      }}/>}
+      {branch === "rem" && run && (
+        <Panel75
+          key={run.id}
+          approve={async (row) => {
+            const p = run.proposals.find(
+              (x) => x.room === row.room && x.date === row.date,
+            );
+            const saved = validatePolicy(data?.policy);
+            if (
+              !p?.price ||
+              !saved ||
+              dirty ||
+              !saved.autoSend ||
+              !saved.enabled ||
+              !run.finished_at ||
+              !row.rate ||
+              row.rate !== Math.ceil(p.price / 0.6) ||
+              !saved.floors[p.room] ||
+              !row.map75 ||
+              Date.now() - row.at > 120000
+            )
+              throw Error("Kiểm tra cấu hình tự gửi và đối chiếu lại.");
+            const price = p.price;
+            return navigator.locks.request(
+              "rem72-price-rem",
+              { ifAvailable: true },
+              async (lock) => {
+                if (!lock) throw Error("Đang gửi giá, hãy đối chiếu lại.");
+                const gate = await agents<{ allowed: string[]; ok: boolean }>({
+                  op: "gate",
+                  version: 73,
+                  id: run.id,
+                  branch: "rem",
+                });
+                if (
+                  !gate.ok ||
+                  !gate.allowed.includes(
+                    JSON.stringify([p.room, p.date, price]),
+                  )
+                )
+                  throw Error("Máy chủ chưa cho phép ô này.");
+                const result = await sendAuto(
+                  actor,
+                  {
+                    protocol75a: true,
+                    runId: run.id,
+                    finished: Date.parse(run.finished_at!),
+                    approval75a: {
+                      date: p.date,
+                      room: p.room,
+                      rate: row.rate,
+                      base: row.base,
+                      map75: row.map75,
+                      at: row.at,
+                    },
+                    down: saved.down,
+                    up: saved.up,
+                    floors: {
+                      [p.room]: Math.ceil(saved.floors[p.room]! / 0.6),
+                    },
+                    rows: [
+                      {
+                        room: p.room,
+                        date: p.date,
+                        capacity: p.demand.capacity,
+                        booked: p.demand.assigned + p.demand.pending,
+                        ota75: p.demand.ota75,
+                        issue75: p.demand.issue75,
+                        rate: row.rate,
+                      },
+                    ],
+                  },
+                  "rem",
+                );
+                if (result.verified && result.count === 1) {
+                  void notify("rem", true, true, [
+                    {
+                      id:
+                        run.id +
+                        ":approved:" +
+                        p.room.replace(/ /g, "_") +
+                        ":" +
+                        p.date,
+                      kind: "price",
+                      count: 1,
+                    },
+                  ]);
+                  return (
+                    "Đã đọc lại khớp giá Noburi · " +
+                    p.room +
+                    " · " +
+                    p.date +
+                    ". Chờ OTA."
+                  );
+                }
+                return (
+                  "Chưa xác minh gửi giá. Kiểm tra Noburi. " +
+                  (result.note || "")
+                );
+              },
+            );
+          }}
+          check={async () => {
+            const age = Date.now() - Date.parse(run.finished_at || "");
+            if (
+              run.policy?._ap31?.engine !== PRICING_ENGINE ||
+              !Number.isFinite(age) ||
+              age < 0 ||
+              age > 3600000
+            )
+              throw Error("Chờ kế hoạch V7.5 mới hoặc tạo đề xuất mới.");
+            if (dirty || !data) throw Error("Hãy lưu cấu hình trước.");
+            const policy = data.policy;
+            return sendAuto(
+              actor,
+              {
+                cmd: "audit75",
+                down: policy.down,
+                up: policy.up,
+                floors: Object.fromEntries(
+                  Object.entries(policy.floors).map(([k, v]) => [
+                    k,
+                    Math.ceil(Number(v) / 0.6),
+                  ]),
+                ),
+                rows: rows.map((p) => ({
+                  room: p.room,
+                  date: p.date,
+                  capacity: p.demand.capacity,
+                  booked: p.demand.assigned + p.demand.pending,
+                  ota75: p.demand.ota75,
+                  issue75: p.demand.issue75,
+                  rate: p.price ? Math.ceil(p.price / 0.6) : null,
+                })),
+              },
+              branch,
+            );
+          }}
+        />
+      )}
       {error && (
         <div role="alert" className="p26-message p26-warn">
           {error}
@@ -608,7 +763,7 @@ export default function Autopilot({
                 <input
                   type="number"
                   min="0"
-                  max="30"
+                  max={branch === "rem" ? 15 : 30}
                   value={policy.down}
                   disabled={!!busy}
                   onChange={(e) =>
@@ -616,7 +771,10 @@ export default function Autopilot({
                       ...policy,
                       down: Math.max(
                         0,
-                        Math.min(30, Math.trunc(+e.target.value) || 0),
+                        Math.min(
+                          branch === "rem" ? 15 : 30,
+                          Math.trunc(+e.target.value) || 0,
+                        ),
                       ),
                     })
                   }
@@ -627,7 +785,7 @@ export default function Autopilot({
                 <input
                   type="number"
                   min="0"
-                  max="30"
+                  max={branch === "rem" ? 15 : 30}
                   value={policy.up}
                   disabled={!!busy}
                   onChange={(e) =>
@@ -635,7 +793,10 @@ export default function Autopilot({
                       ...policy,
                       up: Math.max(
                         0,
-                        Math.min(30, Math.trunc(+e.target.value) || 0),
+                        Math.min(
+                          branch === "rem" ? 15 : 30,
+                          Math.trunc(+e.target.value) || 0,
+                        ),
                       ),
                     })
                   }

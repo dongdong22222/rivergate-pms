@@ -1,3 +1,4 @@
+import { owners75a } from "../../team/noburi/owner75a";
 import { rentalId, type RentalDraft } from "../../team/hostRental";
 import { validChannels } from "../../team/salesChannels";
 import { dispatch73, type Assignment } from "../../team/noburi/dispatch73";
@@ -179,6 +180,21 @@ export async function POST(req: Request) {
     const b = unpack(state.rows);
     const stamp = new Date().toISOString(),
       today = vnDay(stamp);
+    if(p.op==="owner75a"){
+      guard(admin && process.env.VERCEL_ENV==="production" && p.confirm===true && Array.isArray(p.matches)&&p.matches.length>0&&p.matches.length<=100);
+      const validOwners=owners75a(b,p.rem,p.ref,today);
+      const chosen=new Set<string>();
+      for(const x of p.matches){
+       guard(x&&isBranch(x.branch)&&!chosen.has(x.id)&&validOwners.some(r=>r.id===x.id&&r.branch===x.branch),"Chủ đơn chưa xác minh hoặc dữ liệu đã thay đổi.");
+       chosen.add(x.id);
+       const o=b.orders.find(o=>o.id===x.id);
+       guard(o&&!o.branch&&o.noburi);o.branch=x.branch;
+      }
+      valid(b);
+      const out=await db.rpc("rvg_team_commit",{expected:rev,who:user.id,operation:"owner75a",changes:b.orders.filter(o=>chosen.has(o.id)).map(body=>({kind:"orders",k:body.id,body}))});
+      guard(!out.error,stale);
+      return Response.json({rev:out.data,count:chosen.size});
+    }
     if (p.op === "testTrash" || p.op === "testRestore") {
       guard(
         admin && rev && isBranch(p.branch) && p.confirm === true,
