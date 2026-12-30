@@ -44,7 +44,7 @@ export function validDrafts(raw:unknown,today:string):Drafts{
  }
  return out;
 }
-export type Demand={capacity:number;assigned:number;outside:number;pending:number};
+export type Demand={ota75?:number;issue75?:string;capacity:number;assigned:number;outside:number;pending:number};
 export type AiCell={id:string;room:PriceRoom;date:string;price:number;demand:Demand;market:number|null;floor:number|null};
 export type AiRequest={branch:Branch;down:number;up:number;web:boolean;cells:AiCell[]};
 export type AiSuggestion={id:string;pct:number;reason:string};

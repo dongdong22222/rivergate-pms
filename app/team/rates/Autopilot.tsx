@@ -1,4 +1,5 @@
 "use client";
+import {Panel75,type Audit75} from "./Panel75";
 import {action74} from "../miso/Miso";
 import { useEffect, useState } from "react";
 import { agents } from "../agents/service";
@@ -65,7 +66,7 @@ function sendAuto(
   actor: string,
   body: object,
   branch: Branch,
-): Promise<{
+): Promise<Audit75 & {
   note?: string;
   accepted?: boolean;
   verified?: boolean;
@@ -291,6 +292,7 @@ export default function Autopilot({
               public73: p.price,
               rate: branch === "rem" ? Math.ceil(p.price / 0.6) : item.base,
               capacity: p.demand.capacity,
+              ota75:p.demand.ota75, issue75:p.demand.issue75,
               booked: p.demand.assigned + p.demand.pending,
             },
           ]
@@ -355,7 +357,7 @@ export default function Autopilot({
               {
                 runId: run.id,
                 finished: Date.parse(run.finished_at!),
-                rows: safePlan,
+                rows: safePlan, protocol75:true,
                 floors,
                 down: saved.down,
                 up: saved.up,
@@ -493,6 +495,15 @@ export default function Autopilot({
           Giá OTA của chi nhánh mở.
         </div>
       )}
+      {branch==="rem" && run && <Panel75 key={run.id} check={async()=>{
+        const age=Date.now()-Date.parse(run.finished_at||"");
+        if(run.policy?._ap31?.engine!==PRICING_ENGINE||!Number.isFinite(age)||age<0||age>3600000)throw Error("Chờ kế hoạch V7.5 mới hoặc tạo đề xuất mới.");
+        if(dirty||!data)throw Error("Hãy lưu cấu hình trước.");
+        const policy=data.policy;
+        return sendAuto(actor,{cmd:"audit75",down:policy.down,up:policy.up,
+          floors:Object.fromEntries(Object.entries(policy.floors).map(([k,v])=>[k,Math.ceil(Number(v)/0.6)])),
+          rows:rows.map(p=>({room:p.room,date:p.date,capacity:p.demand.capacity,booked:p.demand.assigned+p.demand.pending,ota75:p.demand.ota75,issue75:p.demand.issue75,rate:p.price?Math.ceil(p.price/0.6):null}))},branch);
+      }}/>}
       {error && (
         <div role="alert" className="p26-message p26-warn">
           {error}

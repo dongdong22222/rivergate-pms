@@ -306,6 +306,7 @@ async function gate(db: DB, branch: string, id: string) {
   for (const row of l.proposals) {
     const room = PRICE_ROOMS.find((x) => x === row?.room),
       d = row?.demand;
+    if(branch==="rem" && (!Number.isSafeInteger(d?.ota75)||d.ota75<0||d.issue75!=="")) continue;
     if (
       !room ||
       !d ||

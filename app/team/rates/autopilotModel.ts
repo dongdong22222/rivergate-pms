@@ -1,3 +1,4 @@
+import {remDemand} from "./inventory75";
 import type {Board} from "../model";
 import {orderBranch,roomBranch,type Branch} from "../branches";
 import {active,nights} from "../../schedule";
@@ -5,7 +6,7 @@ import {PRICE_ROOMS,amountOK,dateAdd,dateOK,priceKey,fromEntry,suggestedAmount,w
 import {seasonFor,seasonalPoints,type Season} from "./season";
 import {bookingPulse,pickupPoints} from "./intelligence";
 export const HORIZON=30;
-export const PRICING_ENGINE="V60";
+export const PRICING_ENGINE="V75";
 export const largeRoom=(r:PriceRoom)=>r==="2PN"||r==="3PN";
 // Rate-only large-room planning is distinct from sellable inventory.
 export function priceDraftEligible(room:PriceRoom,demand:Demand):boolean{
@@ -56,6 +57,7 @@ export function validatePolicy(v:unknown):Policy|null{
  return {enabled:x.enabled,market:x.market,autoSend:x.autoSend===true,sellout:x.sellout===true,down:x.down,up:x.up,floors,references};
 }
 export function occupancy(b:Board,branch:Branch,r:PriceRoom,d:string):Demand{
+ if(branch==="rem")return remDemand(b,r,d);
  const ids=new Set(b.rooms.filter(u=>u.active&&!u.maintenance&&u.kind==="internal"&&u.type===r&&roomBranch(u)===branch).map(u=>u.id));
  const assigned=new Set<string>();let pending=0,outside=0;
  for(const o of b.orders.filter(active)){
