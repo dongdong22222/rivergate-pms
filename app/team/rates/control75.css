@@ -1,0 +1,138 @@
+.v75nav,
+.v75tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.v75tools {
+  justify-content: space-between;
+  margin: 6px 0 10px;
+}
+.v75nav {
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--r71-wash, #e8f4f1);
+  margin: 12px 0;
+}
+.v75nav button,
+.v75tools button {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 13px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  transition: background 0.2s;
+}
+.v75nav button[aria-pressed="true"],
+.v75tools button.v75switch[aria-checked="true"] {
+  background: var(--r71-primary, #075e54);
+  color: white;
+}
+.v75tools button {
+  border-color: #849b9955;
+}
+.v75tools .v75switch:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: #efad58;
+}
+.v75switch[aria-checked="true"]:before {
+  background: #83f1c0;
+}
+.v75grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+}
+.v75card {
+  border: 1px solid #849b9950;
+  border-radius: 15px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--r71-card, #fff);
+  color: var(--r71-text, #143b3d);
+}
+.v75card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.v75card summary {
+  cursor: pointer;
+  margin-top: 10px;
+  font-weight: 600;
+}
+.v75card p {
+  margin: 7px 0;
+  line-height: 1.5;
+}
+.v75card button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.v75steps {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin: 12px 0;
+}
+.v75steps div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #89979915;
+  border-left: 3px solid #9aabaa;
+}
+.v75steps div[data-state="ok"] {
+  background: #11aa8111;
+  border-color: #0c997b;
+}
+.v75steps div[data-state="warn"] {
+  background: #e895241a;
+  border-color: #df9122;
+}
+.v75steps small,
+.v75steps b {
+  display: block;
+}
+.v75steps b {
+  font-size: 14px;
+  margin-top: 4px;
+}
+.v75card details {
+  max-height: 270px;
+  overflow: auto;
+}
+.v75line {
+  padding: 8px 0;
+  border-bottom: 1px solid #abc5c544;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.v75line b {
+  display: inline-block;
+  min-width: 146px;
+}
+@media (max-width: 640px) {
+  .v75nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .v75nav button {
+    font-size: 12px;
+    padding: 9px 4px;
+  }
+  .v75card {
+    padding: 11px;
+  }
+  .v75steps {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1,4 +1,5 @@
 "use client";
+import Trace75, { type Health75 } from "./Trace75";
 import { Panel75, type Audit75 } from "./Panel75";
 import { action74 } from "../miso/Miso";
 import { useEffect, useState, useRef } from "react";
@@ -88,21 +89,22 @@ function sendAuto(
   body: object,
   branch: Branch,
 ): Promise<
-  Audit75 & {
-    note?: string;
-    accepted?: boolean;
-    verified?: boolean;
-    unchanged?: boolean;
-    count?: number;
-    at?: number;
-    cached?: boolean;
-    remaining?: number;
-    skipped?: number;
-    reasons?: Record<string, number>;
-    samples?: { room: string; date: string; old: number; rate: number }[];
-    up?: number;
-    down?: number;
-  }
+  Health75 &
+    Audit75 & {
+      note?: string;
+      accepted?: boolean;
+      verified?: boolean;
+      unchanged?: boolean;
+      count?: number;
+      at?: number;
+      cached?: boolean;
+      remaining?: number;
+      skipped?: number;
+      reasons?: Record<string, number>;
+      samples?: { room: string; date: string; old: number; rate: number }[];
+      up?: number;
+      down?: number;
+    }
 > {
   return new Promise((resolve, reject) => {
     if (window.location.origin !== "https://rivergate-pms.vercel.app") {
@@ -154,6 +156,12 @@ export default function Autopilot({
   onApply: (rows: Proposal[]) => void;
   draftRefs: References;
 }) {
+  const [live75, Y75] = useState<{
+    id: string;
+    server: string;
+    remote: string;
+  }>();
+  const [refresh75, R75] = useState(0);
   const lastPoll75 = useRef({ id: "", at: 0 });
   const [receipt75, setReceipt75] = useState("");
   const [autoStatus, setAutoStatus] = useState("");
@@ -165,9 +173,7 @@ export default function Autopilot({
     [expanded, setExpanded] = useState(false),
     [span, setSpan] = useState(10),
     [offset, setOffset] = useState(0),
-    [filter, setFilter] = useState<"all" | "large" | "small">(
-      branch === "rem" ? "large" : "all",
-    );
+    [filter, setFilter] = useState<"all" | "large" | "small">("all");
   useEffect(() => {
     const ac = new AbortController();
     action(branch, "status", undefined, ac.signal)
@@ -323,6 +329,7 @@ export default function Autopilot({
     }
     if (!data?.policy.autoSend || !data.policy.enabled) {
       setAutoStatus("Đang tắt");
+      signal(false);
       return;
     }
     if (busy || dirty) {
@@ -350,7 +357,13 @@ export default function Autopilot({
           "rem72-price-rem",
           { ifAvailable: true },
           async (lock) => {
-            if (!lock || stopped) return;
+            if (stopped) return;
+            if (!lock) {
+              setAutoStatus(
+                "Một tab REM khác đang kiểm tra. Giữ một tab cho mỗi chi nhánh.",
+              );
+              return;
+            }
             if (
               lastPoll75.current.id === id &&
               Date.now() - lastPoll75.current.at < 45000
@@ -359,7 +372,7 @@ export default function Autopilot({
             lastPoll75.current = { id, at: Date.now() };
             const v = await agents<Live75b>({
               op: "gate",
-              version: 752,
+              version: 753,
               branch: "rem",
               id,
             });
@@ -372,7 +385,8 @@ export default function Autopilot({
               !Array.isArray(v.rows) ||
               !Number.isSafeInteger(v.checkedAt)
             )
-              throw Error("Cần cập nhật máy chủ V7.5B.");
+              throw Error("Cần cập nhật máy chủ V7.5C.");
+            Y75({ id, server: v.rows.length + " ô qua máy chủ", remote: "" });
             const info =
               " · PMS " +
               clock75b(v.checkedAt) +
@@ -399,7 +413,7 @@ export default function Autopilot({
             const x = await sendAuto(
               actor,
               {
-                protocol75b: true,
+                protocol75c: true,
                 runId: id,
                 finished,
                 checkedAt: v.checkedAt,
@@ -410,6 +424,16 @@ export default function Autopilot({
               },
               "rem",
             );
+            Y75({
+              id,
+              server: v.rows.length + " ô qua máy chủ",
+              remote: x.note
+                ? ""
+                : (x.count || 0) +
+                  (x.remaining || 0) +
+                  " ô có thay đổi đủ điều kiện",
+            });
+            R75((v) => v + 1);
             const ok = !!(x.verified && x.count && !x.cached);
             if (ok) {
               const msg =
@@ -447,8 +471,14 @@ export default function Autopilot({
                   )),
               urgent,
             );
-            if (stopped) return;
+            if (stopped && !ok) return;
             const notes: Record<string, string> = {
+              consent: "Chưa cho phép đọc trong tiện ích.",
+              actor: "Kiểm tra tài khoản Admin trong tiện ích.",
+              locked: "Kiểm tra quyền ghi và hạn kế hoạch.",
+              format: "Kiểm tra phiên bản tiện ích và dữ liệu giá.",
+              mapping: "Chưa khớp liên kết Noburi.",
+              rate: "Noburi giới hạn lượt gọi. Sẽ thử lại.",
               check: "Đã dừng. Kiểm tra kết quả trên Noburi.",
               uncertain: "Chưa rõ kết quả. Đã dừng gửi.",
               autoApprove: "Cần cấp quyền REM trong tiện ích.",
@@ -477,7 +507,8 @@ export default function Autopilot({
         );
       } catch (err) {
         if (!stopped) {
-          signal(true);
+          Y75(undefined);
+          signal(!(err instanceof Error && err.message.includes("tạm dừng")));
           setAutoStatus(
             err instanceof Error ? err.message : "Chưa kết nối REM.",
           );
@@ -509,7 +540,10 @@ export default function Autopilot({
       return;
     const saved = validatePolicy(data.policy),
       used = validatePolicy(run.policy);
-    if (!saved || JSON.stringify(saved) !== JSON.stringify(used)) return;
+    if (!saved || JSON.stringify(saved) !== JSON.stringify(used)) {
+      setAutoStatus("Chờ kế hoạch theo cấu hình mới.");
+      return;
+    }
     const plan = run.proposals.flatMap((p) => {
       const floor = saved.floors[p.room],
         item = p.price !== null && fromEntry("refined", "expedia", p.price);
@@ -562,13 +596,21 @@ export default function Autopilot({
         try {
           const checked = await agents<{ ok: boolean; allowed: string[] }>({
             op: "gate",
-            version: 73,
+            version: 753,
             branch,
             id: run.id,
           });
-          if (checked.ok && Array.isArray(checked.allowed))
+          if (checked.ok && Array.isArray(checked.allowed)) {
             allowed = checked.allowed;
+            if (!stopped)
+              Y75({
+                id: run.id,
+                server: allowed.length + " ô qua máy chủ",
+                remote: "",
+              });
+          }
         } catch (e) {
+          if (!stopped) Y75(undefined);
           if (!stopped)
             setAutoStatus(
               e instanceof Error ? e.message : "Chưa xác minh trạng thái V7.2.",
@@ -606,6 +648,8 @@ export default function Autopilot({
           },
         );
         if (!r) return;
+        if (r.verified && r.count && !r.cached)
+          setReceipt75(clock75b(r.at || Date.now()) + " · " + r.count + " ô");
         action74(
           r.verified && r.count
             ? "Noburi khớp " + r.count + " ô giá"
@@ -689,7 +733,9 @@ export default function Autopilot({
         </div>
         <div className="ap30-actions">
           <span className="ap30-lock">
-            {data?.policy.autoSend ? "Tự gửi · Chrome" : "Chưa tự đẩy OTA"}
+            {data?.policy.autoSend
+              ? "Đã bật trong cấu hình giá"
+              : "Tự gửi đang tắt"}
           </span>
           <button disabled={!!busy} onClick={() => submit("status")}>
             {busy === "status" ? "Đang tải…" : "↻ Làm mới"}
@@ -745,17 +791,18 @@ export default function Autopilot({
           <span>{last ? fmt(last.started_at) : "Chưa có nhật ký"}</span>
         </div>
       </div>
-      {data?.policy.autoSend && (
-        <div className="p26-message p26-warn">
-          Tự gửi: {autoStatus || "Chờ kế hoạch mới đủ điều kiện."} · Giữ trang
-          Giá OTA của chi nhánh mở.
-          {branch === "rem" && (
-            <div>
-              <strong>Lần gửi đã xác minh trên máy này</strong> ·{" "}
-              {receipt75 || "Chưa có biên nhận V7.5B"}
-            </div>
-          )}
-        </div>
+      {data && (
+        <Trace75
+          live={live75}
+          branch={branch}
+          key={branch}
+          policy={data.policy}
+          status={autoStatus}
+          receipt={receipt75}
+          id={run?.id}
+          refresh={refresh75}
+          probe={(body) => sendAuto(actor, body, branch)}
+        />
       )}
       {branch === "rem" && run && (
         <Panel75
@@ -787,7 +834,7 @@ export default function Autopilot({
                 if (!lock) throw Error("Đang gửi giá, hãy đối chiếu lại.");
                 const gate = await agents<Live75b>({
                   op: "gate",
-                  version: 752,
+                  version: 753,
                   id: run.id,
                   branch: "rem",
                 });
@@ -811,7 +858,7 @@ export default function Autopilot({
                 const result = await sendAuto(
                   actor,
                   {
-                    protocol75b: true,
+                    protocol75c: true,
                     checkedAt: gate.checkedAt,
                     runId: run.id,
                     finished: Date.parse(run.finished_at!),
@@ -843,6 +890,7 @@ export default function Autopilot({
                   },
                   "rem",
                 );
+                R75((v) => v + 1);
                 if (result.verified && result.count === 1) {
                   void notify("rem", true, true, [
                     {
@@ -1348,12 +1396,12 @@ export default function Autopilot({
           <p className="ap30-note">
             Thực nhận ước tính = giá khách × 80% (hoa hồng 20%, chưa trừ chi phí
             khác); không cộng phí lặp lại vào giá public. Kế hoạch tự lưu trên
-            máy chủ; không tự ghi đè bản nháp thủ công; chế độ tự gửi Refined
-            cần Chrome và giá sàn. Nguồn: Gross PMS, giá tham chiếu đã lưu hoặc
-            giá AI có nguồn; không phải giá OTA hiện hành. Thiếu giá thị trường
-            vẫn tính từ dữ liệu nội bộ nếu có. Công suất chỉ tính nội bộ và đơn
-            chờ; 2PN/3PN chưa rõ tồn vẫn có thể chép giá vào bản nháp, không mở
-            bán hay thay đổi tồn. Không đảm bảo đầy phòng hoặc mức lợi nhuận.
+            máy chủ; không tự ghi đè bản nháp thủ công; chế độ tự gửi cần Chrome
+            và giá sàn. Nguồn: Gross PMS, giá tham chiếu đã lưu hoặc giá AI có
+            nguồn; không phải giá OTA hiện hành. Thiếu giá thị trường vẫn tính
+            từ dữ liệu nội bộ nếu có. Công suất chỉ tính nội bộ và đơn chờ;
+            2PN/3PN chưa rõ tồn vẫn có thể chép giá vào bản nháp, không mở bán
+            hay thay đổi tồn. Không đảm bảo đầy phòng hoặc mức lợi nhuận.
           </p>
         </>
       ) : (

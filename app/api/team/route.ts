@@ -355,7 +355,7 @@ export async function POST(req: Request) {
           .maybeSingle();
         if (
           c?.enabled &&
-          !c.hold &&
+          !c.hold && (branch==="rem"?c.pause_rem:c.pause_refined)===false &&
           c.roles?.includes("operations") &&
           (branch === "rem" ? c.assign_rem : c.assign_refined)
         ) {

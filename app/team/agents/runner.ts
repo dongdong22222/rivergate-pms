@@ -15,6 +15,7 @@ import { propertyKeys } from "../rates/multi/model";
 import { comparePlans, type Recent } from "./decisions";
 import { inspect73 } from "../noburi/dispatch73";
 export type Settings = {
+  pause_rem?:boolean; pause_refined?:boolean;
   assign_rem?: boolean;
   assign_refined?: boolean;
   upgrade_rem?: boolean;

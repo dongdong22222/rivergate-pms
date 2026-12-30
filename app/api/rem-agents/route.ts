@@ -263,22 +263,54 @@ async function gate(db: DB, branch: string, id: string) {
     day = vnToday(),
     now = Date.now(),
     p = validatePolicy(saved.data?.config);
-  if (!c || !valid(c) || c.hold || !c.enabled)
-    return fail("Đang giữ tự gửi REM/Refined hoặc thiếu cấu hình V7.2.", 409);
+  if (settings.error || !c)
+    return fail("Không đọc được cấu hình máy chủ.", 409);
+  if (!valid(c))
+    return fail(
+      "Cấu hình AI Agents chưa hợp lệ. Kiểm tra vai trò, giới hạn và mục tiêu.",
+      409,
+    );
+  if (!c.enabled) return fail("AI Agents đang tắt toàn hệ thống.", 409);
+  if (typeof c.pause_rem !== "boolean" || typeof c.pause_refined !== "boolean")
+    return fail("Thiếu SQL V7.5C. Tạm dừng gửi.", 409);
+  if (c.hold || c[branch === "rem" ? "pause_rem" : "pause_refined"])
+    return fail("Chi nhánh đang tạm dừng trong AI Agents.", 409);
   const age = now - Date.parse(e?.finished);
+  if (entry.error || !e || !["done", "partial"].includes(e.status))
+    return fail(
+      "Chưa có phiên AI Agents hoàn tất. Kiểm tra nhật ký máy chủ.",
+      409,
+    );
+  if (e.version !== c.version)
+    return fail(
+      "AI Agents đang dùng bản " +
+        e.version +
+        ". Chờ kiểm tra bản " +
+        c.version +
+        " ở kỳ 5 phút tiếp theo.",
+      409,
+    );
+  if (!Number.isFinite(age) || age < 0 || age > 720000 || e.result?.day !== day)
+    return fail(
+      "Phiên AI Agents quá hạn hoặc khác ngày. Kiểm tra lịch chạy 5 phút.",
+      409,
+    );
+  if (!e.result?.revision73 || !Array.isArray(e.result?.blocks))
+    return fail("Phiên kiểm tra thiếu dữ liệu an toàn V7.3.", 409);
+  if (e.result.blocks.includes(branch))
+    return fail(
+      "AI Agents chặn riêng chi nhánh này. Kiểm tra trùng căn, tín hiệu và kế hoạch.",
+      409,
+    );
+  if (saved.error || !p)
+    return fail("Thiếu hoặc sai cấu hình giá của chi nhánh.", 409);
+  if (latest.error || !l)
+    return fail("Chưa đọc được kế hoạch giá của chi nhánh.", 409);
   if (
-    !e ||
-    !["done", "partial"].includes(e.status) ||
-    !Number.isFinite(age) ||
-    age < 0 ||
-    age > 12 * 60000 ||
-    e.version !== c.version ||
-    !e.result?.revision73 ||
-    e.result?.day !== day ||
-    !Array.isArray(e.result?.blocks) ||
-    e.result.blocks.includes(branch)
+    !Number.isFinite(Date.parse(l.finished_at)) ||
+    now - Date.parse(l.finished_at) > 3600000
   )
-    return fail("Chưa có phiên kiểm tra an toàn mới. Xem AI Agents.", 409);
+    return fail("Chưa có kế hoạch hoàn tất trong 60 phút.", 409);
   if (branch === "rem") {
     if (!p?.enabled || !p.autoSend)
       return fail("Chưa bật kế hoạch và tự gửi REM trên máy chủ.", 409);
@@ -415,6 +447,7 @@ async function gate(db: DB, branch: string, id: string) {
       String(last.data.rev) !== String(pms.data.rev) ||
       !control.data ||
       control.data.hold ||
+      control.data.pause_rem !== false ||
       !control.data.enabled ||
       control.data.version !== c.version ||
       vnToday() !== day
@@ -490,10 +523,61 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (m.error || m.data?.role !== "admin" || !m.data.enabled)
       return fail("Chỉ dành cho Admin.", 403);
-    if (p.op === "gate" && p.version !== (p.branch === "rem" ? 752 : 73))
-      return fail("Tải lại trang Giá OTA V7.5B trên VPS.", 409);
+    if (p.op === "gate" && p.version !== 753)
+      return fail("Tải lại trang Giá OTA V7.5C trên VPS.", 409);
     if (p.op === "gate") return await gate(db, p.branch, p.id);
     if (p.op === "run") return await execute(db);
+    if (p.op === "branch75") {
+      if (
+        !["rem", "refined"].includes(p.branch) ||
+        typeof p.paused !== "boolean" ||
+        !Number.isSafeInteger(p.version)
+      )
+        return fail("Lệnh không hợp lệ.", 400);
+      const { data: c, error } = await db
+        .from(config)
+        .select("*")
+        .eq("id", 1)
+        .single();
+      if (
+        error ||
+        !c ||
+        typeof c.pause_rem !== "boolean" ||
+        typeof c.pause_refined !== "boolean"
+      )
+        return fail("Cần cài SQL V7.5C.", 409);
+      if (c.version !== p.version)
+        return fail(
+          "Cấu hình đã đổi. Đọc lại trạng thái trước khi thao tác.",
+          409,
+        );
+      if (!p.paused && (!valid(c) || !c.enabled))
+        return fail("Kiểm tra và bật AI Agents trước.", 409);
+      const a = p.branch === "rem" ? p.paused : c.pause_rem,
+        b = p.branch === "refined" ? p.paused : c.pause_refined;
+      if (a === c.pause_rem && b === c.pause_refined)
+        return reply({ ok: true });
+      const w = await db
+        .from(config)
+        .update({
+          pause_rem: a,
+          pause_refined: b,
+          hold: a && b,
+          version: c.version + 1,
+          changed_at: new Date().toISOString(),
+          changed_by: id,
+        })
+        .eq("id", 1)
+        .eq("version", c.version)
+        .select("version")
+        .maybeSingle();
+      if (w.error || !w.data)
+        return fail(
+          "Chưa lưu. Đọc lại trạng thái và kiểm tra phiên bản SQL.",
+          409,
+        );
+      return reply({ ok: true });
+    }
     if (p.op === "save") {
       const s = p.settings as Settings;
       if (!valid(s)) return fail("Cấu hình không hợp lệ.", 400);
@@ -504,7 +588,7 @@ export async function POST(req: Request) {
           assign_refined: s.assign_refined === true,
           upgrade_rem: s.assign_rem === true && s.upgrade_rem === true,
           enabled: s.enabled,
-          hold: s.hold,
+          // The settings form cannot clear or set the branch switches.
           alerts: s.alerts,
           ai: s.ai,
           roles: s.roles,
@@ -558,6 +642,35 @@ export async function POST(req: Request) {
       if (c.error || h.error || a.error || !valid(c.data))
         return fail("Chưa đọc được V7.2. Kiểm tra SQL và quyền truy cập.");
       return reply({
+        changes: await (async () => {
+          const changes = await db
+            .from("rem72_changes")
+            .select("version,at,actor,config")
+            .order("version", { ascending: false })
+            .limit(25);
+          if (changes.error) return null;
+          return (changes.data || []).flatMap((row, i, all) => {
+            const before = all[i + 1];
+            if (!before) return [];
+            return (["rem", "refined"] as const).flatMap((k) => {
+              const value = row.config?.["pause_" + k];
+              if (
+                typeof value !== "boolean" ||
+                value === before.config?.["pause_" + k]
+              )
+                return [];
+              return [
+                {
+                  branch: k,
+                  paused: value,
+                  at: row.at,
+                  actor: row.actor,
+                  version: row.version,
+                },
+              ];
+            });
+          });
+        })(),
         audit: audit.error ? null : audit.data,
         settings: c.data,
         history: h.data,

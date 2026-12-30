@@ -44,7 +44,7 @@ export function Panel75({
     try {
       const a = await check();
       if (!a.report?.length || !a.report[0].at)
-        throw Error(a.note || "Cập nhật tiện ích V7.5B trên VPS.");
+        throw Error(a.note || "Cập nhật tiện ích V7.5C trên VPS.");
       setRows(a.report);
       setMessage(
         new Date().toLocaleTimeString("vi-VN", {
@@ -118,7 +118,7 @@ export function Panel75({
         borderRadius: 14,
       }}
     >
-      <strong>REM Rivergate · Đối chiếu 30 ngày · V7.5B</strong>
+      <strong>REM Rivergate · Đối chiếu 30 ngày · V7.5C</strong>
       <p>
         Sức chứa và phòng trống theo PMS REM. Tồn OTA chỉ đối chiếu. Giá gốc
         Expedia 1:1 · Booking +25% tại Noburi. Duyệt từng ô trong 2 phút sau khi

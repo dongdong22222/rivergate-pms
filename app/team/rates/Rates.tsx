@@ -1,5 +1,5 @@
 "use client";
-import {rememberedChoice,rememberChoice} from "../navigationMemory";
+
 import {useEffect,useMemo,useRef,useState} from "react";
 import {db} from "../../Access";
 import {expectedNet,publicForNet} from "./commission";
@@ -38,7 +38,7 @@ function PriceInput({value,label,onChange,onNext,invalid}:{value:string;label:st
  return <input type="text" inputMode="numeric" autoComplete="off" aria-label={label} aria-invalid={!!invalid} value={focus?value:value?money(Number(value)):""} placeholder="—" onFocus={e=>{setFocus(true);e.target.select()}} onBlur={()=>setFocus(false)} onChange={e=>onChange(moneyInput(e.target.value))} onKeyDown={e=>{if(e.key==="Enter"&&onNext){e.preventDefault();onNext(e.shiftKey)}}}/>;
 }
 export default function Rates({today,initialBranch,actor,board}:{today:string;initialBranch:Branch;actor:string;board:Board}){
- const [branch,setBranch]=useState<Branch>(()=>rememberedChoice<Branch>(actor,"legacyRateBranch",["rem","refined"],initialBranch)),[basis,setBasis]=useState<Basis>("expedia");
+ const branch=initialBranch,[basis,setBasis]=useState<Basis>("expedia");
  const [from,setFrom]=useState(today),[count,setCount]=useState(14),[roomFilter,setRoomFilter]=useState<PriceRoom|"all">("all"),[showChannels,setShowChannels]=useState(false);
  const [draft,setDraft]=useState<Drafts>({}),[invalid,setInvalid]=useState<Record<string,string>>({}),[loaded,setLoaded]=useState("");
  const [bulkOpen,setBulkOpen]=useState(false),[batchRooms,setBatchRooms]=useState<PriceRoom[]>([...rooms]),[batchFrom,setBatchFrom]=useState(today),[batchTo,setBatchTo]=useState(dateAdd(today,6)),[batchDays,setBatchDays]=useState("all"),[batchValue,setBatchValue]=useState("1000000"),[batchMode,setBatchMode]=useState<"fixed"|"percent"|"net">("fixed"),[batchPct,setBatchPct]=useState(10);
@@ -48,7 +48,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
  const [analysisDays,setAnalysisDays]=useState(7);
  const root=useRef<HTMLDivElement>(null),storageKey="rem-price-draft-26:"+actor;
  const loadToken=storageKey+"|"+today;
- useEffect(()=>{rememberChoice(actor,"legacyRateBranch",branch)},[actor,branch]);
+
  const effective:Basis=branch==="rem"?"planned":basis;
  const days=useMemo(()=>Array.from({length:count},(_,i)=>dateAdd(from,i)),[from,count]);
  const visibleRooms=roomFilter==="all"?rooms:rooms.filter(r=>r===roomFilter);
@@ -65,9 +65,6 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
   const item=fromEntry(branch,effective,parsed(s));
   if(!item){setInvalid(old=>({...old,[id]:s}));setDraft(old=>{const next={...old};delete next[id];return next});return}
   setInvalid(old=>{const next={...old};delete next[id];return next});setDraft(old=>({...old,[id]:item}));
- }
- function changeBranch(b:Branch){
-  if(aiBusy)return;setBranch(b);setRoomFilter("all");setReview(false);setAiResult(null);setProposals([]);setSelected([]);setAiError("");setError("");setStatus("");
  }
  function shift(n:number){const d=dateAdd(from,n);setFrom(d<today?today:d);setReview(false)}
  const batchDates=useMemo(()=>{
@@ -150,8 +147,7 @@ export default function Rates({today,initialBranch,actor,board}:{today:string;in
  }
  const floorAndMarketValid=rooms.every(r=>[market[priceKey(branch,r,today)],floors[priceKey(branch,r,today)]].every(v=>!v||amountOK(parsed(v))));
  return <div ref={root} className="price26">
-  <div className="p26-top"><div><h1>Quản lý giá OTA</h1><p>Soạn giá bán, kiểm tra kênh phân phối và đề xuất AI.</p></div><div className="p26-topactions"><button className="p26-ai" onClick={toggleAI}>✦ Phân tích AI</button><button onClick={exportCsv} disabled={!entries.length||!!invalidCount}>Xuất CSV</button><button className="p26-primary" disabled={!entries.length||!!invalidCount} onClick={openReview}>Xem &amp; xác nhận ({entries.length})</button></div></div>
-  <div className="p26-branchbar"><div className="p26-tabs" role="group" aria-label="Chi nhánh">{(["rem","refined"] as const).map(b=><button type="button" disabled={aiBusy} key={b} aria-pressed={branch===b} onClick={()=>changeBranch(b)}><strong>{BRANCH_NAMES[b]}</strong><small>{b==="refined"?"1 giá gốc · 3 kênh":"Expedia · Autopilot REM"}</small></button>)}</div><span className="p26-tag">● Bản nháp · chưa gửi OTA</span></div>
+  <div className="p26-top"><div><h1>{branch==="rem"?"REM Rivergate":"Refined Saigon"} · Giá OTA</h1><p>Các thay đổi trong bảng soạn giá là bản nháp. Autopilot có kết quả riêng bên dưới.</p></div><div className="p26-topactions"><button className="p26-ai" onClick={toggleAI}>✦ Phân tích AI</button><button onClick={exportCsv} disabled={!entries.length||!!invalidCount}>Xuất CSV</button><button className="p26-primary" disabled={!entries.length||!!invalidCount} onClick={openReview}>Xem &amp; xác nhận ({entries.length})</button></div></div>
   <div className="p26-rule" data-branch={branch}>{branch==="refined"?<><div><small>Expedia · giá khách / giá gốc</small><b>0,600</b></div><div><small>Booking · giá khách / giá gửi</small><b>0,478</b></div><div><small>Booking · tham chiếu từ Noburi</small><b>+28,39%</b></div><div className="p26-note">Giữ tỷ lệ hiện tại, chỉ mô phỏng giá. Không sửa cấu hình kênh, tồn hoặc mở/đóng phòng.</div></>:<><div><small>Expedia · giá khách / giá gốc</small><b>0,600</b></div><div><small>Booking · Hikari rivergate</small><b>+25%</b></div><div className="p26-note">Gửi giá gốc một lần. Tiện ích xác minh Expedia 1:1 và Booking +25% theo từng ngày. Không gửi Studio Deluxe.</div></>}</div>
   <Autopilot key={branch} branch={branch} today={today} actor={actor} onApply={applyAutopilot} draftRefs={loaded===loadToken?draftReferences(draft,branch,today):{}}/>
   <div className="p26-panel">

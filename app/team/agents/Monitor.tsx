@@ -6,6 +6,7 @@ import type { Settings, Result } from "./runner";
 import { Track } from "../miso/Miso";
 import { agents } from "./service";
 import "./monitor.css";
+import "../rates/control75.css";
 type Row = {
   slot: number;
   version: number;
@@ -16,6 +17,15 @@ type Row = {
   result: Result | null;
 };
 type Status = {
+  changes?:
+    | {
+        branch: string;
+        actor: string | null;
+        at: string;
+        paused: boolean;
+        version: number;
+      }[]
+    | null;
   audit?:
     | {
         at: string;
@@ -195,6 +205,46 @@ export default function Monitor({
       B(false);
     }
   }
+  async function switch75(branch: "rem" | "refined", paused: boolean) {
+    if (lock.current || !data || draft) return;
+    const name = businessNames[branch];
+    if (
+      !confirm(
+        paused
+          ? "Tạm dừng các lượt tự gửi và tự xếp mới của " +
+              name +
+              "? Lệnh đã gửi vẫn có thể hoàn tất."
+          : "Cho phép " +
+              name +
+              " tự gửi giá thật và tự xếp theo các chức năng đã bật?",
+      )
+    )
+      return;
+    lock.current = true;
+    B(true);
+    M("");
+    E("");
+    try {
+      await agents({
+        op: "branch75",
+        branch,
+        paused,
+        version: data.settings.version,
+      });
+      await read();
+      M(
+        name +
+          (paused
+            ? " đã tạm dừng."
+            : " đã được cấp phép. Đợi phiên kiểm tra mới."),
+      );
+    } catch (e) {
+      E(e instanceof Error ? e.message : "Chưa lưu được.");
+    } finally {
+      B(false);
+      lock.current = false;
+    }
+  }
   const c = data?.settings,
     h = data?.history[0],
     age = now - Date.parse(h?.finished || h?.started || "");
@@ -266,11 +316,86 @@ export default function Monitor({
               <b>{c.ai ? c.ai + " lượt/ngày tối đa" : "Tắt gọi API"}</b>
             </div>
             <div>
-              Tự gửi REM / Refined
+              Bản cấu hình{" "}
               <b>
-                {c.hold || !c.enabled ? "Đang giữ" : "Theo kiểm tra từng lần"}
+                {c.version} · {state}
               </b>
             </div>
+          </div>
+          <div className="v75grid">
+            {(["rem", "refined"] as const)
+              .filter((k) => scope === "all" || k === scope)
+              .map((k) => {
+                const paused = k === "rem" ? c.pause_rem : c.pause_refined,
+                  assigned = k === "rem" ? c.assign_rem : c.assign_refined,
+                  missing = typeof paused !== "boolean";
+                const blocked = h?.result?.blocks.includes(k);
+                return (
+                  <section className="v75card" key={k}>
+                    <div className="v75tools">
+                      <h3>{businessNames[k]}</h3>
+                      <button
+                        className="v75switch"
+                        role="switch"
+                        aria-label={"Cho phép tự động " + businessNames[k]}
+                        aria-checked={paused === false}
+                        disabled={
+                          busy || !!draft || missing || (!c.enabled && paused)
+                        }
+                        onClick={() => void switch75(k, !paused)}
+                      >
+                        {missing
+                          ? "Thiếu SQL"
+                          : paused
+                            ? "Đang tạm dừng"
+                            : "Đã cấp phép"}
+                      </button>
+                    </div>
+                    <p>
+                      {missing
+                        ? "Cài SQL V7.5C để mở công tắc."
+                        : !c.enabled
+                          ? "AI Agents đang tắt"
+                          : paused
+                            ? "Tạm dừng tự gửi và tự xếp"
+                            : !h ||
+                                h.version !== c.version ||
+                                age > 720000 ||
+                                !h.result
+                              ? "Chờ kiểm tra mới"
+                              : blocked
+                                ? "Bị chặn ở bước kiểm tra an toàn"
+                                : "Xem kết quả gửi thực tế trong Giá OTA & AI"}
+                    </p>
+                    <small>
+                      Xếp căn ·{" "}
+                      {assigned && c.roles.includes("operations")
+                        ? k === "rem" && c.upgrade_rem
+                          ? "Cho phép nâng Studio lên Sofa"
+                          : "Đúng hạng"
+                        : "Tắt"}
+                    </small>
+                    <details>
+                      <summary>Lịch sử bật / tắt</summary>
+                      {!data.changes
+                        ? "Chưa đọc được lịch sử"
+                        : !data.changes.some((v) => v.branch === k)
+                          ? "Chưa thấy thay đổi trong 25 bản gần nhất"
+                          : data.changes
+                              .filter((v) => v.branch === k)
+                              .map((v) => (
+                                <p key={v.version}>
+                                  {stamp(v.at)} ·{" "}
+                                  {v.paused ? "Tạm dừng" : "Cấp phép"} · v
+                                  {v.version}
+                                  <br />
+                                  {v.actor ? "ID Admin " + v.actor : "Khởi tạo"}
+                                </p>
+                              ))}
+                    </details>
+                  </section>
+                );
+              })}
           </div>
           <div className="dispatch73">
             <b>Điều phối căn · Hôm nay</b>
@@ -278,18 +403,6 @@ export default function Monitor({
               <p>Chưa có SQL V7.3. Tự xếp đang tắt.</p>
             ) : (
               <>
-                <p>
-                  REM ·{" "}
-                  {c.assign_rem
-                    ? c.upgrade_rem
-                      ? "Đúng hạng và nâng Studio lên Studio Sofa"
-                      : "Chỉ đúng hạng"
-                    : "Tắt"}
-                  　/　Refined · {c.assign_refined ? "Chỉ đúng hạng" : "Tắt"}
-                </p>
-                {(!c.enabled || c.hold || !c.roles.includes("operations")) && (
-                  <strong>Đang giữ tự xếp cả hai cơ sở</strong>
-                )}
                 <small>
                   Chạy theo đồng bộ lịch Noburi trên Chrome VPS. Chỉ ghi lịch
                   nội bộ. Giữ nguyên giá và chủ đơn.
@@ -321,7 +434,14 @@ export default function Monitor({
           </div>
           {h?.issue && <p role="alert">{h.issue}</p>}
           {h?.result?.warnings.length ? (
-            <p role="alert">{h.result.warnings.join(" · ")}</p>
+            <details>
+              <summary>
+                Cảnh báo toàn hệ thống ({h.result.warnings.length})
+              </summary>
+              {h.result.warnings.map((w, i) => (
+                <p key={i}>{w}</p>
+              ))}
+            </details>
           ) : null}
           {!!h?.result?.blocks.length && (
             <p>
@@ -342,18 +462,11 @@ export default function Monitor({
             <button disabled={busy} onClick={() => edit(draft ? null : c)}>
               {draft ? "Đóng cấu hình" : "Cấu hình máy chủ"}
             </button>
-            <button
-              disabled={busy}
-              className="m72stop"
-              onClick={() => void perform({ ...c, hold: !c.hold })}
-            >
-              {c.hold ? "Bỏ giữ REM / Refined" : "Giữ tự gửi REM / Refined"}
-            </button>
           </div>
           <small>
-            Nút giữ chặn lượt tự xếp mới và tự gửi mới từ trang Giá OTA V7.3 của
-            REM và Refined. Bến Thành và Hikari vẫn dùng lịch riêng trong tiện
-            ích VPS.
+            {draft ? "Đóng hoặc lưu cấu hình trước khi đổi công tắc. " : ""}Công
+            tắc áp dụng riêng cho lượt tự gửi giá và tự xếp mới. Bến Thành và
+            Hikari dùng tiện ích riêng.
           </small>
           {draft && (
             <div className="m72edit">
