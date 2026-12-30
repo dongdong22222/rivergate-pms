@@ -1,4 +1,5 @@
 "use client";
+import { gate76 } from "./gate76";
 import { useState, useEffect, useRef } from "react";
 import { agents } from "../agents/service";
 import type { Branch } from "../branches";
@@ -7,6 +8,8 @@ type Detail = { room: string; date: string; old: number; rate: number };
 export type Health75 = {
   note?: string;
   ver?: string;
+  stockEnabled?: boolean;
+  stockNote?: string;
   write?: boolean;
   enabled?: boolean;
   uncertain?: boolean;
@@ -37,6 +40,8 @@ const explain = (s: string) =>
   )[s] || s;
 export default function Trace75({
   branch,
+  actor,
+  summary76,
   id,
   probe,
   policy,
@@ -46,6 +51,8 @@ export default function Trace75({
   live,
 }: {
   branch: Branch;
+  actor?: string;
+  summary76?: string;
   id?: string;
   probe: Probe;
   policy: {
@@ -79,7 +86,7 @@ export default function Trace75({
         const v = await ref.current({ cmd: "status75c" });
         if (active) X(v);
       } catch {
-        if (active) X({ note: "Kiểm tra tiện ích 1.9.3 và tài khoản Chrome" });
+        if (active) X({ note: "Kiểm tra tiện ích 1.9.5 và tài khoản Chrome" });
       }
     };
     void load();
@@ -117,7 +124,10 @@ export default function Trace75({
     A(Date.now());
     try {
       if (!id) throw Error("Chưa có kế hoạch");
-      const v = await agents<Check>({ op: "gate", version: 753, branch, id });
+      const v =
+        rem && actor
+          ? await gate76<Check>(actor, id)
+          : await agents<Check>({ op: "gate", version: 753, branch, id });
       if (n !== seq.current) return;
       const count = v.allowed.length;
       G(count + " ô qua máy chủ");
@@ -144,7 +154,7 @@ export default function Trace75({
         const bad: Record<string, number> = {};
         for (const y of x.report)
           if (y.why.length) bad[y.why[0]] = (bad[y.why[0]] || 0) + 1;
-        N(x.report.filter((y) => !y.why.length).length + " ô qua Noburi");
+        N(x.report.filter((y) => !y.why.length).length + " ô cần gửi giá");
         L([...reasons, ...Object.entries(bad).map(([k, n]) => k + " · " + n)]);
       }
     } catch (e) {
@@ -167,6 +177,24 @@ export default function Trace75({
           {busy ? "Đang đọc…" : "Kiểm tra chỉ đọc"}
         </button>
       </div>
+      {rem && (
+        <div
+          style={{
+            background: "#edf8f5",
+            borderRadius: 10,
+            padding: 12,
+            marginBottom: 10,
+            lineHeight: 1.6,
+          }}
+        >
+          <strong>V7.6 · Tồn phòng REM</strong> ·{" "}
+          {ext.stockEnabled ? "Cho phép giảm tồn" : "Chưa bật giảm tồn"}
+          <br />
+          {summary76 ||
+            ext.stockNote ||
+            "Giá và tồn được kiểm tra riêng. Không tự mở bán."}
+        </div>
+      )}
       <div className="v75steps">
         <div data-state={ready ? "ok" : "warn"}>
           <small>01 · Cấu hình giá</small>

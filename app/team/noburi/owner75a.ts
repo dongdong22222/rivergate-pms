@@ -23,6 +23,7 @@ export function owners75a(
   rem: FullSnapshot,
   ref: FullSnapshot,
   today: string,
+  pricingOnly = false,
 ) {
   if (
     !isSnapshot(rem) ||
@@ -95,15 +96,16 @@ export function owners75a(
       if (
         o.stays.length !== 1 ||
         r.status !== "ACTIVE" ||
-        o.locked ||
-        r.protected ||
+        (!pricingOnly &&
+          (o.locked ||
+            o.paid ||
+            t.cost ||
+            t.sent ||
+            b.receipts.some((x) => x.order === o.id) ||
+            b.payments.some((x) => x.order === o.id) ||
+            b.hostPays.some((x) => x.parts.some((y) => y.orderId === o.id)))) ||
         r.importBlocked ||
-        o.paid ||
-        t.cost ||
-        t.sent ||
-        b.receipts.some((x) => x.order === o.id) ||
-        b.payments.some((x) => x.order === o.id) ||
-        b.hostPays.some((x) => x.parts.some((y) => y.orderId === o.id))
+        (!pricingOnly && r.protected)
       )
         return blocked("Kiểm tra lưu trú, khóa hoặc tài chính");
       if (
@@ -132,4 +134,40 @@ export function owners75a(
         return blocked("Cần so lại hạng hoặc mã căn");
       return { ...item, branch, reason: "Khớp duy nhất" };
     });
+}
+
+// A temporary pricing view. Never writes or reassigns a stay.
+export function pricingBoard76(board: Board, pair: unknown, today: string) {
+  if (
+    !Array.isArray(pair) ||
+    pair.length !== 2 ||
+    !isSnapshot(pair[0]) ||
+    !isSnapshot(pair[1]) ||
+    pair[0].branch !== "rem" ||
+    pair[1].branch !== "refined" ||
+    Math.abs(pair[0].at - pair[1].at) > 240000
+  )
+    throw Error("Cần hai lịch mới đúng chi nhánh");
+  const matches = owners75a(board, pair[0], pair[1], today, true);
+  const ids = new Set<string>();
+  for (const order of board.orders) {
+    if (!order.id || ids.has(order.id)) throw Error("Cần mã đơn PMS riêng");
+    ids.add(order.id);
+  }
+  const map = new Map(matches.map((x) => [x.id, x.branch]));
+  const orders = board.orders.map((o) => {
+    const branch = map.get(o.id);
+    return !o.branch && branch && o.noburi ? { ...o, branch } : o;
+  });
+  const unresolved = matches
+    .filter((x) => !x.branch)
+    .slice(0, 6)
+    .map((x) => x.id + " · " + x.reason)
+    .join(" / ");
+  return {
+    board: { ...board, orders },
+    unresolved,
+    total: matches.length,
+    matched: matches.filter((x) => x.branch).length,
+  };
 }

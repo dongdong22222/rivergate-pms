@@ -1,4 +1,5 @@
 "use client";
+import { gate76 } from "./gate76";
 import Trace75, { type Health75 } from "./Trace75";
 import { Panel75, type Audit75 } from "./Panel75";
 import { action74 } from "../miso/Miso";
@@ -63,6 +64,10 @@ async function action(
   return x;
 }
 type Live75b = {
+  owner76?: string;
+  stock76?: unknown[];
+  close76?: string[];
+  audit76?: unknown[];
   ok: boolean;
   allowed: string[];
   checkedAt: number;
@@ -161,6 +166,7 @@ export default function Autopilot({
     server: string;
     remote: string;
   }>();
+  const [summary76, set76] = useState("");
   const [refresh75, R75] = useState(0);
   const lastPoll75 = useRef({ id: "", at: 0 });
   const [receipt75, setReceipt75] = useState("");
@@ -370,12 +376,7 @@ export default function Autopilot({
             )
               return;
             lastPoll75.current = { id, at: Date.now() };
-            const v = await agents<Live75b>({
-              op: "gate",
-              version: 753,
-              branch: "rem",
-              id,
-            });
+            const v = await gate76<Live75b>(actor, id, true);
             if (stopped) {
               lastPoll75.current.at = 0;
               return;
@@ -394,7 +395,70 @@ export default function Autopilot({
               v.rows.length +
               "/120 ô qua kiểm tra máy chủ. " +
               counts75b(v.reasons);
+            const summary = [
+              v.owner76,
+              v.close76?.length
+                ? "Đề nghị đóng bán · " + v.close76.join(", ")
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const stock = async () => {
+              if (stopped || !v.stock76?.length) return;
+              try {
+                const health = await sendAuto(
+                  actor,
+                  { cmd: "status75c" },
+                  "rem",
+                );
+                if (stopped) return;
+                if (health.ver !== "1.9.5") {
+                  set76(
+                    summary + " · Cần tiện ích 1.9.5 để kiểm tra tồn riêng",
+                  );
+                  return;
+                }
+                if (!health.stockEnabled) {
+                  set76(
+                    [
+                      summary,
+                      health.stockNote ||
+                        "Giảm tồn tắt, cần xác minh mẫu Noburi",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  );
+                  return;
+                }
+                if (health.uncertain || !health.enabled || !health.write)
+                  return;
+                const fresh = await gate76<Live75b>(actor, id);
+                if (stopped || !fresh.ok || !fresh.stock76?.length) return;
+                const out = await sendAuto(
+                  actor,
+                  {
+                    cmd: "remStock76",
+                    runId: id,
+                    finished,
+                    checkedAt: fresh.checkedAt,
+                    rows: fresh.stock76,
+                  },
+                  "rem",
+                );
+                if (!stopped)
+                  set76(
+                    [summary, out.note || "Đã kiểm tra tồn"]
+                      .filter(Boolean)
+                      .join(" · "),
+                  );
+              } catch {
+                if (!stopped)
+                  set76(summary + " · Chưa xác minh lượt kiểm tra tồn");
+              }
+            };
+            set76(summary);
             if (!v.rows.length) {
+              await stock();
               setAutoStatus("Không có ô đủ điều kiện" + info);
               signal(
                 Object.keys(v.reasons).some(
@@ -414,6 +478,7 @@ export default function Autopilot({
               actor,
               {
                 protocol75c: true,
+                protocol76: true,
                 runId: id,
                 finished,
                 checkedAt: v.checkedAt,
@@ -503,6 +568,7 @@ export default function Autopilot({
                 why +
                 info,
             );
+            if (!x.note && !stopped) await stock();
           },
         );
       } catch (err) {
@@ -801,6 +867,8 @@ export default function Autopilot({
           receipt={receipt75}
           id={run?.id}
           refresh={refresh75}
+          actor={actor}
+          summary76={branch === "rem" ? summary76 : ""}
           probe={(body) => sendAuto(actor, body, branch)}
         />
       )}
@@ -930,6 +998,9 @@ export default function Autopilot({
               throw Error("Chờ kế hoạch V7.5 mới hoặc tạo đề xuất mới.");
             if (dirty || !data) throw Error("Hãy lưu cấu hình trước.");
             const policy = data.policy;
+            const fresh = await gate76<Live75b>(actor, run.id);
+            if (!fresh.ok || !fresh.audit76)
+              throw Error("Thiếu bảng đối chiếu V7.6");
             return sendAuto(
               actor,
               {
@@ -942,16 +1013,7 @@ export default function Autopilot({
                     Math.ceil(Number(v) / 0.6),
                   ]),
                 ),
-                rows: rows.map((p) => ({
-                  room: p.room,
-                  date: p.date,
-                  capacity: p.demand.capacity,
-                  booked: p.demand.assigned + p.demand.pending,
-                  ota75: p.demand.ota75,
-                  issue75: p.demand.issue75,
-                  floor75b: Math.ceil((p.floor75b || 0) / 0.6),
-                  rate: p.price ? Math.ceil(p.price / 0.6) : null,
-                })),
+                rows: fresh.audit76,
               },
               branch,
             );

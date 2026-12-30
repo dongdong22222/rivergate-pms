@@ -1,3 +1,4 @@
+import { pricingBoard76 } from "../../team/noburi/owner75a";
 import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { timingSafeEqual, createHash } from "node:crypto";
@@ -226,7 +227,7 @@ async function execute(db: DB) {
     return fail("Phiên kiểm tra không hoàn thành. Xem nhật ký máy chủ.");
   }
 }
-async function gate(db: DB, branch: string, id: string) {
+async function gate(db: DB, branch: string, id: string, pair76?: unknown) {
   if (
     !["rem", "refined"].includes(branch) ||
     typeof id !== "string" ||
@@ -378,8 +379,26 @@ async function gate(db: DB, branch: string, id: string) {
       !pms.data.rows.some((x: { kind: string }) => x.kind === "rooms")
     )
       return fail("Chưa đọc được lịch REM. Sẽ kiểm tra lại.", 409);
+    const original = unpack(pms.data.rows);
+    let scoped;
+    try {
+      scoped = pair76 ? pricingBoard76(original, pair76, day) : null;
+    } catch {
+      return fail("Hai lịch không hợp lệ", 409);
+    }
+    const owner76 = scoped
+      ? "Đã xác định " +
+        scoped.matched +
+        "/" +
+        scoped.total +
+        " đơn cho lượt tính giá, giữ nguyên hồ sơ PMS" +
+        (scoped.unresolved ? " · Cần xem " + scoped.unresolved : "")
+      : "";
+    const stock76 = [],
+      audit76 = [],
+      close76 = [];
     const proposals = generate(
-      unpack(pms.data.rows),
+      scoped?.board ?? original,
       "rem",
       day,
       p,
@@ -413,6 +432,40 @@ async function gate(db: DB, branch: string, id: string) {
                 : x.basis === "AI tìm giá công khai"
                   ? "Thiếu mốc nội bộ"
                   : "");
+      const summary = {
+        room: x.room,
+        date: x.date,
+        capacity: d.capacity,
+        booked,
+        ota75: d.ota75,
+        issue75: d.issue75 || "",
+        floor75b: Math.ceil((x.floor75b || 0) / 0.6),
+        rate: price ? Math.ceil(price / 0.6) : null,
+      };
+      audit76.push({
+        ...summary,
+        issue75:
+          summary.issue75 ||
+          (reason && reason !== "Đủ hoặc vượt sức chứa" ? reason : ""),
+      });
+      if (
+        !d.issue75 &&
+        [d.capacity, d.assigned, d.pending, d.ota75].every(
+          (n) => Number.isSafeInteger(n) && Number(n) >= 0,
+        ) &&
+        d.capacity > 0
+      ) {
+        if (booked >= d.capacity) close76.push(x.room + " " + x.date);
+        else
+          stock76.push({
+            room: x.room,
+            date: x.date,
+            capacity: d.capacity,
+            booked,
+            ota75: d.ota75,
+            issue75: "",
+          });
+      }
       if (reason) {
         reasons[reason] = (reasons[reason] || 0) + 1;
         continue;
@@ -453,7 +506,17 @@ async function gate(db: DB, branch: string, id: string) {
       vnToday() !== day
     )
       return fail("PMS hoặc quyền vừa đổi. Tự kiểm tra lại ở lượt sau.", 409);
-    return reply({ ok: true, allowed, rows, reasons, checkedAt: now });
+    return reply({
+      ok: true,
+      allowed,
+      rows,
+      reasons,
+      checkedAt: now,
+      owner76,
+      stock76,
+      audit76,
+      close76,
+    });
   }
   const allowed: string[] = [];
   if (!Array.isArray(l.proposals)) return fail("Thiếu chi tiết kế hoạch.", 409);
@@ -491,7 +554,7 @@ async function gate(db: DB, branch: string, id: string) {
 export async function POST(req: Request) {
   try {
     const raw = await req.text();
-    if (raw.length > 4000) return fail("Yêu cầu quá lớn.", 400);
+    if (raw.length > 3000000) return fail("Yêu cầu quá lớn.", 400);
     let p;
     try {
       p = JSON.parse(raw);
@@ -499,6 +562,11 @@ export async function POST(req: Request) {
       return fail("JSON không hợp lệ.", 400);
     }
     if (!p || typeof p.op !== "string") return fail("Thiếu thao tác.", 400);
+    if (
+      raw.length > 4000 &&
+      !(p.op === "gate" && p.branch === "rem" && Array.isArray(p.pair76))
+    )
+      return fail("Yêu cầu quá lớn.", 400);
     if (p.op === "cron") {
       const secret = Buffer.from(process.env.REM_AUTOPILOT_SECRET || ""),
         got = Buffer.from(req.headers.get("x-rem-autopilot") || "");
@@ -525,7 +593,7 @@ export async function POST(req: Request) {
       return fail("Chỉ dành cho Admin.", 403);
     if (p.op === "gate" && p.version !== 753)
       return fail("Tải lại trang Giá OTA V7.5C trên VPS.", 409);
-    if (p.op === "gate") return await gate(db, p.branch, p.id);
+    if (p.op === "gate") return await gate(db, p.branch, p.id, p.pair76);
     if (p.op === "run") return await execute(db);
     if (p.op === "branch75") {
       if (
