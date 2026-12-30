@@ -10,6 +10,7 @@ import {
   PRICE_ROOMS,
 } from "../../team/rates/priceModel";
 import {
+  generate,
   validatePolicy,
   PRICING_ENGINE,
 } from "../../team/rates/autopilotModel";
@@ -243,7 +244,7 @@ async function gate(db: DB, branch: string, id: string) {
       .maybeSingle(),
     db
       .from(runs)
-      .select("id,finished_at,policy,status,proposals")
+      .select("id,finished_at,policy,status,proposals,market")
       .eq("branch", branch)
       .order("started_at", { ascending: false })
       .limit(1)
@@ -278,6 +279,20 @@ async function gate(db: DB, branch: string, id: string) {
     e.result.blocks.includes(branch)
   )
     return fail("Chưa có phiên kiểm tra an toàn mới. Xem AI Agents.", 409);
+  if (branch === "rem") {
+    if (!p?.enabled || !p.autoSend)
+      return fail("Chưa bật kế hoạch và tự gửi REM trên máy chủ.", 409);
+    if (!l || l.status !== "done" || l.id !== id)
+      return fail(
+        "Có lượt tính giá mới hoặc chưa xong. Tab sẽ tự kiểm tra lại.",
+        409,
+      );
+    if (!isDeepStrictEqual(p, validatePolicy(l.policy)))
+      return fail(
+        "Cấu hình giá đã đổi. Chờ lượt tính mới hoặc bấm Tạo đề xuất ngay.",
+        409,
+      );
+  }
   const marker = l?.policy?._ap31,
     agePlan = now - Date.parse(l?.finished_at);
   if (
@@ -286,27 +301,137 @@ async function gate(db: DB, branch: string, id: string) {
     !l ||
     l.status !== "done" ||
     l.id !== id ||
-    e.result.plans?.[branch] !== id ||
+    (branch !== "rem" && e.result.plans?.[branch] !== id) ||
     marker?.day !== day ||
     marker.engine !== PRICING_ENGINE ||
     !Number.isFinite(agePlan) ||
     agePlan < 0 ||
     agePlan > 3600000 ||
     !rev.data ||
-    String(rev.data.rev) !== marker.rev ||
-    marker.rev !== e.result.rev ||
+    (branch !== "rem" && String(rev.data.rev) !== marker.rev) ||
+    (branch !== "rem" && marker.rev !== e.result.rev) ||
     !isDeepStrictEqual(p, validatePolicy(l.policy))
   )
     return fail(
       "Lịch hoặc cấu hình đã đổi. Đợi kế hoạch và kiểm tra mới.",
       409,
     );
+  if (branch === "rem") {
+    // Reprice against a coherent fresh board, including direct sales and extended stays.
+    const [pms, beat] = await Promise.all([
+      db.rpc("rvg_team_read"),
+      db
+        .from("rem_notify_v46_state")
+        .select("seen_at,expected,offline,health")
+        .eq("source", "rem")
+        .maybeSingle(),
+    ]);
+    const h = beat.data,
+      ageBeat = Date.now() - Date.parse(h?.seen_at);
+    if (
+      beat.error ||
+      !h?.expected ||
+      h.offline ||
+      !h.health ||
+      !(ageBeat >= -60000 && ageBeat <= 900000)
+    )
+      return fail(
+        "Thiếu tín hiệu REM mới. Kiểm tra Chrome VPS và phiên Admin.",
+        409,
+      );
+    if (
+      pms.error ||
+      !Array.isArray(pms.data?.rows) ||
+      pms.data.rev == null ||
+      !pms.data.rows.some((x: { kind: string }) => x.kind === "rooms")
+    )
+      return fail("Chưa đọc được lịch REM. Sẽ kiểm tra lại.", 409);
+    const proposals = generate(
+      unpack(pms.data.rows),
+      "rem",
+      day,
+      p,
+      p.market ? l.market : null,
+      now,
+    );
+    const reasons: Record<string, number> = {},
+      rows = [],
+      allowed: string[] = [];
+    for (const x of proposals) {
+      const d = x.demand,
+        booked = d.assigned + d.pending,
+        floor = p.floors[x.room],
+        price = x.price;
+      const reason =
+        d.issue75 ||
+        (![d.assigned, d.pending, d.capacity, d.ota75].every(
+          (v) => Number.isSafeInteger(v) && Number(v) >= 0,
+        ) || !d.capacity
+          ? "Thiếu tồn PMS"
+          : booked >= d.capacity
+            ? "Đủ hoặc vượt sức chứa"
+            : !amountOK(floor)
+              ? "Thiếu sàn"
+              : !amountOK(price) ||
+                  !x.floor75b ||
+                  price < x.floor75b ||
+                  price < floor ||
+                  price > 60000000
+                ? "Thiếu giá hợp lệ"
+                : x.basis === "AI tìm giá công khai"
+                  ? "Thiếu mốc nội bộ"
+                  : "");
+      if (reason) {
+        reasons[reason] = (reasons[reason] || 0) + 1;
+        continue;
+      }
+      rows.push({
+        room: x.room,
+        date: x.date,
+        rate: Math.ceil(price! / 0.6),
+        capacity: d.capacity,
+        booked,
+        ota75: d.ota75,
+        issue75: d.issue75,
+        floor75b: Math.ceil(x.floor75b! / 0.6),
+      });
+      allowed.push(JSON.stringify([x.room, x.date, price]));
+    }
+    const [last, control, current] = await Promise.all([
+      db
+        .from("rvg_team_log")
+        .select("rev")
+        .order("rev", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      db.from(config).select("*").eq("id", 1).single(),
+      db.from(policy).select("config").eq("branch", branch).maybeSingle(),
+    ]); // recheck after pricing
+    if (
+      current.error ||
+      !isDeepStrictEqual(validatePolicy(current.data?.config), p) ||
+      last.error ||
+      !last.data ||
+      String(last.data.rev) !== String(pms.data.rev) ||
+      !control.data ||
+      control.data.hold ||
+      !control.data.enabled ||
+      control.data.version !== c.version ||
+      vnToday() !== day
+    )
+      return fail("PMS hoặc quyền vừa đổi. Tự kiểm tra lại ở lượt sau.", 409);
+    return reply({ ok: true, allowed, rows, reasons, checkedAt: now });
+  }
   const allowed: string[] = [];
   if (!Array.isArray(l.proposals)) return fail("Thiếu chi tiết kế hoạch.", 409);
   for (const row of l.proposals) {
     const room = PRICE_ROOMS.find((x) => x === row?.room),
       d = row?.demand;
-    if(branch==="rem" && (!Number.isSafeInteger(d?.ota75)||d.ota75<0||d.issue75!=="")) continue;
+    if (
+      branch === "rem" &&
+      (!Number.isSafeInteger(d?.ota75) || d.ota75 < 0 || d.issue75 !== "")
+    )
+      continue;
     if (
       !room ||
       !d ||
@@ -365,8 +490,8 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (m.error || m.data?.role !== "admin" || !m.data.enabled)
       return fail("Chỉ dành cho Admin.", 403);
-    if (p.op === "gate" && p.version !== 73)
-      return fail("Tải lại trang Giá OTA V7.3 trên VPS.", 409);
+    if (p.op === "gate" && p.version !== (p.branch === "rem" ? 752 : 73))
+      return fail("Tải lại trang Giá OTA V7.5B trên VPS.", 409);
     if (p.op === "gate") return await gate(db, p.branch, p.id);
     if (p.op === "run") return await execute(db);
     if (p.op === "save") {
