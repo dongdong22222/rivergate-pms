@@ -124,7 +124,7 @@ export function owners75a(
         (!unit ||
           unit.kind !== "internal" ||
           roomBranch(unit) !== branch ||
-          unit.type !== t.type)
+          (!pricingOnly && unit.type !== t.type))
       )
         return blocked("Căn khác chủ hoặc hạng");
       if (

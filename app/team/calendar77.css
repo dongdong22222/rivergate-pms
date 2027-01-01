@@ -1,0 +1,78 @@
+.tm.calendar .cal17 .actions77{display:flex;align-items:center;flex-wrap:wrap;gap:3px;border-radius:10px;padding:3px;background:var(--rule)}
+.tm.calendar .cal17 .actions77>button:not(.primary){background:transparent;border-color:transparent;box-shadow:none}
+.tm.calendar .cal17 .actions77>button:not(.primary):hover{background:#fff}
+.tm.calendar .cal17 .actions77>button{min-height:28px;height:29px;padding:3px 9px}
+.tm.calendar .cal17 .mark77{display:inline-flex;align-items:center;border-radius:4px;font-size:10px;padding:0 4px;background:#fff1c5;color:#7c4109;margin-right:4px;line-height:16px}
+.tm.calendar .cal17 .shade form.booking77{width:min(850px,96vw);max-width:96vw;padding:0 18px;background:white;border:1px solid var(--rim);border-radius:17px;max-height:94dvh;overflow:auto}
+.tm.calendar .cal17 .shade .booking77>.tools:first-child,.tm.calendar .cal17 .shade form.booking77>footer.tools{position:sticky;z-index:3;background:white;margin:0;padding:12px 0;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.tm.calendar .cal17 .shade form.booking77>.tools:first-child{top:0}
+.tm.calendar .cal17 .shade form.booking77>footer.tools{bottom:0;border-top:1px solid var(--rim);justify-content:flex-end}
+.tm.calendar .cal17 .shade form.booking77>footer strong{margin-right:auto}
+.tm.calendar .cal17 .shade form.booking77 fieldset{padding:0;margin:0;min-width:0;border:none}
+.booking77 .title77{display:flex;align-items:center;gap:9px;font-weight:750;font-size:14px;color:var(--aqua);margin:13px 0 8px}
+.booking77 .title77:before{content:"";width:4px;height:15px;background:var(--aqua);border-radius:6px}
+.tm.calendar .cal17 .shade .booking77 .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px 11px;margin:6px 0 9px}
+.tm.calendar .cal17 .shade .booking77 .info77{grid-template-areas:"name phone guests arrival" "source gross paid status" "note note note printed"}
+.info77 [data-field77="name"]{grid-area:name}
+.info77 [data-field77="phone"]{grid-area:phone}
+.info77 [data-field77="guests"]{grid-area:guests}
+.info77 [data-field77="arrival"]{grid-area:arrival}
+.info77 [data-field77="source"]{grid-area:source}
+.info77 [data-field77="gross"]{grid-area:gross}
+.info77 [data-field77="paid"]{grid-area:paid}
+.info77 [data-field77="status"]{grid-area:status}
+.info77 [data-field77="note"]{grid-area:note}
+.info77 [data-field77="printed"]{grid-area:printed}
+.tm.calendar .cal17 .shade .booking77 .fields label{min-width:0;display:grid;gap:4px;font-size:12px;margin:0;color:var(--muted)}
+.tm.calendar .cal17 .shade .booking77 .fields :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%;padding:6px 8px;height:36px;border:1px solid var(--rim);border-radius:8px;font-size:13px;font-weight:500;color:var(--ink)}
+.tm.calendar .cal17 .shade .booking77 label[data-field77=printed]{display:flex;align-items:center;align-self:end;height:36px;gap:6px}
+.tm.calendar .cal17 .shade .booking77 .leg77{display:block;border:1px solid var(--rim);background:var(--r71-canvas,#f5f9fa);border-radius:12px;padding:12px;margin:0 0 9px}
+.booking77 :is(.picker77,.swap77){grid-column:1/-1;min-width:0}
+.booking77 .swap77{background:#fff2d4;color:#804516;padding:8px 10px;border-radius:8px;font-size:12px}
+.picker77 summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--aqua);padding:5px 0}
+.picker77 .pickTools77,.picker77 .units77>div{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:6px 0}
+.picker77 .units77{max-height:210px;overflow:auto;overscroll-behavior:contain;font-size:12px}
+.picker77 .units77 strong{flex:0 0 100%;font-size:12px;color:var(--muted)}
+.tm.calendar .cal17 .shade .booking77 .picker77 input{flex:1 1 115px;max-width:180px}
+.tm.calendar .cal17 .booking77 .picker77 button[aria-pressed=true]{color:white;background:var(--aqua);border-color:var(--aqua)}
+.tm.calendar .cal17 .booking77 .picker77 button{font-size:12px;min-height:30px;padding:5px 9px;border-radius:8px}
+@media(max-width:760px){
+.tm.calendar .cal17 .shade form.booking77{padding:0 10px;width:97vw}
+.tm.calendar .cal17 .shade .booking77 .fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tm.calendar .cal17 .shade .booking77 .info77{grid-template-areas:"name phone" "guests arrival" "source status" "gross paid" "note printed"}
+.tm.calendar .cal17 .shade .booking77 .fields :is(input:not([type=checkbox]),select){font-size:14px;padding:5px;height:38px}
+.tm.calendar .cal17 .shade form.booking77>footer strong{width:100%}
+.tm.calendar .cal17 .actions77{flex-wrap:nowrap}
+}
+@media(prefers-reduced-motion:no-preference){
+.tm.calendar .cal17 :is(.actions77,.picker77) button{transition:background .14s,border-color .14s}
+.tm.calendar .cal17 .booking77{animation:enter77 .16s ease-out}
+@keyframes enter77{from{opacity:.65;transform:translateY(7px)}to{opacity:1;transform:none}}
+}
+
+.booking77 details.profile77>summary{cursor:pointer;list-style:none}
+.booking77 details.profile77>summary:after{content:"⌄";font-size:16px}
+.booking77 details.profile77[open]>summary:after{transform:rotate(180deg)}
+.booking77 .title77 span{margin-left:auto;color:var(--muted);font-size:12px;font-weight:500;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm.calendar .rg.cal17 .shade form.booking77 .fields .actual77 select{font-weight:650;border-color:var(--aqua)}
+.tm.calendar .rg.cal17 .shade form.booking77:has(.profile77) .leg77 .fields>label:first-child,.tm.calendar .rg.cal17 .shade form.booking77 .leg77 .fields>label.actual77:nth-child(4){grid-column:auto}
+.tm.calendar .rg.cal17 .shade form.booking77 .fields label[data-field77=printed] input{width:16px;height:16px}
+.tm.calendar .rg.cal17 .shade form.booking77{scroll-padding:68px 0 108px}
+.tm.calendar .rg.cal17 .shade form.booking77 .tools [hidden]{display:none}
+@media(max-width:760px){
+.tm.calendar .rg.cal17 .shade form.booking77 .fields :is(input:not([type=checkbox]),select){font-size:16px;min-width:0}
+.tm.calendar .rg.cal17 .shade form.booking77 .fields .actual77 select{font-size:14px}
+.tm.calendar .rg.cal17 .shade form.booking77 .picker77 .pickTools77 input{max-width:100%;flex-basis:100%}
+.tm.calendar .rg.cal17 .shade form.booking77 .tools{padding:7px 0}
+.tm.calendar .rg.cal17 .shade form.booking77>footer.tools{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+.tm.calendar .rg.cal17 .shade form.booking77{display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.tm.calendar .rg.cal17 .booking77 .formBody77{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:3px;scrollbar-width:thin;padding-bottom:9px}
+.tm.calendar .rg.cal17 .shade form.booking77>.tools{position:static;flex-shrink:0}
+.tm.calendar .rg.cal17 .shade form.booking77>.formBody77 .units77{max-height:none;overflow:visible}
+.tm.calendar .rg.cal17 .shade form.booking77>.formBody77 .picker77[open]>summary{font-weight:700}
+.tm.calendar .rg.cal17 .shade form.booking77>p[role=alert]{margin:4px 0;color:#9e361e}
+@media(max-height:500px){
+.tm.calendar .rg.cal17 .shade form.booking77{overflow:auto;display:block}
+.tm.calendar .rg.cal17 .booking77 .formBody77{overflow:visible}
+}

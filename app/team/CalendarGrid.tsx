@@ -155,7 +155,7 @@ export function inventory(data: Data, start: string, count: number) {
   for (const { s } of data.all) {
     if (s.end <= start || s.start >= end) continue;
     const r = data.units.get(s.room),
-      i = kinds.indexOf(s.type);
+      i = kinds.indexOf(r?.type ?? s.type);
     if (
       i < 0 ||
       (s.room && (!r || r.kind !== "internal" || !r.active || r.maintenance))
@@ -277,6 +277,7 @@ function RoomLines({
                     b.status,
                     r.kind === "external" ? "Căn Host" : "",
                     date(s.start) + " → " + date(s.end),
+                    s.type !== r.type ? "Đặt "+s.type+" → ở "+r.type : "",
                     b.arrival,
                     b.source,
                     cash(b.gross),
@@ -300,6 +301,7 @@ function RoomLines({
                       data-ota={!b.sharedHostBlock && (ota(b) || undefined)}
                       data-shared-host={b.sharedHostBlock||undefined}
                       data-stay={s.id}
+                      data-moved77={s.type!==r.type||undefined}
                       data-rg-tone={stayTone(b, r)}
                       draggable={drag}
                       onDragStart={(e) =>
@@ -340,6 +342,7 @@ function RoomLines({
                           />
                         )}
                       {b.sharedHostBlock?<span className="calName">▣ Host · {b.sharedHostBlock==="rem"?"REM":"Refined"}</span>:<span className="calName">
+                        {s.type!==r.type&&<span className="mark77" title={"Đặt "+s.type+" → ở "+r.type}>⇄{w>180?" "+s.type:""}</span>}
                         <StayFlag status={b.status} />
                         {ota(b) && w >= 60 && (
                           <span className="soTag">OTA</span>

@@ -26,6 +26,7 @@ function capacity(b: Board, today: string, push: (a: Notice) => void) {
     (r) => r.active && !r.maintenance && r.kind === "internal",
   );
   const available = new Set(pool.map((r) => r.id));
+  const byKind77=new Map(pool.map(r=>[r.id,r.type]));
   const slots = new Map<string, { o: Order; s: Stay }[]>();
   const events = new Map(kinds.map((k) => [k, [] as Event[]]));
   for (const o of b.orders)
@@ -38,7 +39,7 @@ function capacity(b: Board, today: string, push: (a: Notice) => void) {
           if (!available.has(s.room)) continue;
         }
         events
-          .get(s.type)
+          .get(byKind77.get(s.room)??s.type)
           ?.push(
             { day: s.start < today ? today : s.start, delta: -1 },
             { day: s.end, delta: 1 },

@@ -73,7 +73,7 @@ export function validate(list: Order[], rooms: Unit[]) {
       )
         return "Kiểm tra số tiền và khoản đã trả Host.";
       const r = rooms.find((x) => x.id === s.room);
-      if (s.room && (!r || r.type !== s.type)) return "Loại căn không phù hợp.";
+      if (s.room && (!r || (r.type !== s.type && (r.kind !== "internal" || !kinds.includes(s.type) || !kinds.includes(r.type))))) return "Căn không tồn tại hoặc hạng căn không hợp lệ.";
       if (r?.kind === "external" && (!r.hostId || !s.cost))
         return "Chọn căn có Host và nhập tổng giá thuê chặng.";
       if (r?.kind !== "external" && (s.cost || s.sent))
@@ -106,13 +106,13 @@ export function stock(list: Order[], rooms: Unit[], day: string) {
         .flatMap((b) => b.stays)
         .filter(
           (s) =>
-            s.type === type &&
+            (!s.room ? s.type === type : true) &&
             s.start <= day &&
             day < s.end &&
             (!s.room ||
               rooms.some(
                 (r) =>
-                  r.id === s.room &&
+                  r.id === s.room && r.type === type &&
                   r.kind === "internal" &&
                   r.active &&
                   !r.maintenance,

@@ -55,6 +55,9 @@ import {
   categories,
 } from "./CalendarGrid";
 import "./timeline.css";
+import "./calendar77.css";
+import {orderBranch,roomBranch,type BranchView} from "./branches";
+import {Pick77} from "./Pick77";
 import { TodayStrip } from "./Operations";
 import type { Snapshot, Job, Target } from "./dailyStats";
 const sizes = [7, 14, 31];
@@ -86,6 +89,7 @@ const weekFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 export default function Planner({
   nextOrderId,
+  branchView="rem",
   allowSmart=true,
   availableKinds=kinds,
   arrange,
@@ -108,6 +112,7 @@ export default function Planner({
   saveChannels,
 }: {
   nextOrderId?: string;
+  branchView?:BranchView;
   allowSmart?: boolean;
   availableKinds?: string[];
   arrange: (query: Query, plan: Proposal) => Promise<boolean>;
@@ -247,7 +252,7 @@ export default function Planner({
           !b.sharedHostBlock && (!kind ||
             (kind === "Căn Host"
               ? data.units.get(s.room)?.kind === "external"
-              : s.type === kind)) &&
+              : (data.units.get(s.room)?.type??s.type) === kind)) &&
           (!term || data.text.get(b.id)?.includes(term)),
       ),
     [data, kind, term],
@@ -401,6 +406,14 @@ export default function Planner({
     setRentals([]);
     X("");
   }
+  function fits77(o:Order,u:Unit,s:Stay){
+    if(u.kind==="external")return u.type===s.type;
+    if(u.kind!=="internal" || !kinds.includes(u.type))return false;
+    const prev=orders.find(v=>v.id===o.id);
+    if(prev?.noburi&&!prev.branch&&u.type!==s.type)return false;
+    const branch=prev?orderBranch(prev,rooms):branchView==="all"?"rem":branchView;
+    return roomBranch(u)===branch;
+  }
   function drop(id: string, target: Unit) {
     const a = data.byStay.get(id);
     if (!can("assign")) return;
@@ -408,7 +421,7 @@ export default function Planner({
     if (!a || a.s.room === target.id) return;
     const { b, s } = a;
     if (b.locked || s.sent) return X("Đơn đã khóa hoặc đã trả Host.");
-    if (target.type !== s.type) return X("Hãy chọn đúng loại căn.");
+    if(!fits77(b,target,s))return X(target.kind==="external"?"Căn Host cần cùng hạng.":b.noburi&&!b.branch?"Cần xác định chi nhánh của đơn Noburi trước khi đổi hạng.":"Chỉ xếp căn trong cùng chi nhánh.");
     const hits = (data.byRoom.get(target.id) || []).filter((x) =>
       overlap(s, x.s),
     );
@@ -425,6 +438,8 @@ export default function Planner({
       return X(
         "Không thể đổi chỗ. Chọn căn trống hoặc hai chặng nội bộ chưa khóa.",
       );
+    const source=room(s.room);
+    if(hit&&(!source||!source.active||source.maintenance||hit.s.sent||!fits77(hit.b,source,hit.s)))return X("Căn hoán đổi không khả dụng hoặc khác chi nhánh.");
     if (target.kind === "external" || s.cost) {
       open({
         ...b,
@@ -434,13 +449,9 @@ export default function Planner({
       });
       return;
     }
-    if (
-      hit &&
-      !confirm(
-        "Hoán đổi căn với " + hit.b.name + " và giữ ngày ở của mỗi khách?",
-      )
-    )
-      return;
+    const moves=[b.name+" · đặt "+s.type+" → "+target.code+" ("+target.type+")"];
+    if(hit&&source)moves.push(hit.b.name+" · đặt "+hit.s.type+" → "+source.code+" ("+source.type+")");
+    if((hit||s.type!==target.type)&&!confirm(moves.join("\n")+"\nGiữ hạng đặt, giá và ngày ở. Xác nhận căn phù hợp với đoàn khách?"))return;
     apply(
       orders.map((o) =>
         o !== b && o !== hit?.b
@@ -653,7 +664,7 @@ export default function Planner({
     const { b, s } = item;
     tip.textContent = [
       b.name + "  ·  " + b.id,
-      room(s.room)?.code +
+      (room(s.room)&&room(s.room)?.type!==s.type?"Đặt "+s.type+" → ở "+room(s.room)?.type+" · ":"")+room(s.room)?.code +
         (room(s.room)?.kind === "external" ? " · Host" : "") +
         "  ·  " +
         b.status +
@@ -962,6 +973,7 @@ export default function Planner({
           >
             {focus === today ? "Hôm nay" : weekday(focus)} · {date(focus)}
           </button>
+          <div className="actions77" role="group" aria-label="Nghiệp vụ trên lịch">
           {filters
             .filter((t) => t !== "Nợ Host" || can("settle"))
             .map((t) => (
@@ -994,7 +1006,7 @@ export default function Planner({
                         : ""}
               </button>
             ))}
-          <div className="calExtras">
+          </div><div className="calExtras">
             {restore}
             {helpButton}
             <button onClick={() => setDetails(!details)} aria-pressed={details}>
@@ -1023,7 +1035,7 @@ export default function Planner({
             · Tồn âm màu tím
           </small>
           <small>
-            Nhấn / để tìm. Kéo thẻ sang căn khác để đổi căn, kéo mép phải để đổi
+            Nhấn / để tìm. Kéo sang căn khác hạng vẫn giữ giá và hạng đã đặt. Dấu ⇄ cho biết căn đã đổi hạng. Kéo mép phải để đổi
             ngày đi. Nhấp phải để mở thao tác nhanh.
           </small>
         </div>
@@ -1227,7 +1239,7 @@ export default function Planner({
                                     if (s.room) locate(s.room, s.start);
                                     else {
                                       setStart(s.start);
-                                      choose(s.type);
+                                      choose("");
                                       F([]);
                                       if (board.current)
                                         board.current.scrollTop = 0;
@@ -1459,7 +1471,7 @@ export default function Planner({
       )}
       {edit && (
         <div className="shade">
-          <form
+          <form className="booking77"
             onSubmit={(e) => {
               e.preventDefault();
               if (
@@ -1478,6 +1490,8 @@ export default function Planner({
                 !mode(edit)
               )
                 return X("Chọn Expedia Collect hoặc Hotel Collect.");
+              const shifted=edit.stays.filter(t=>{const u=room(t.room),old=original?.stays.find(z=>z.id===t.id);return u&&u.type!==t.type&&(old?.room!==t.room||old.type!==t.type)});
+              if(active(edit)&&shifted.length&&!confirm(shifted.map(t=>"Đặt "+t.type+" → "+room(t.room)?.code+" ("+room(t.room)?.type+")").join("\n")+"\nXác nhận căn phù hợp với số khách và nhu cầu của đoàn?"))return;
               apply(
                 original
                   ? orders.map((b) => (b.id === edit.id ? edit : b))
@@ -1492,12 +1506,14 @@ export default function Planner({
               </strong>
               <button
                 type="button"
+                hidden={!admin&&!edit.locked}
                 disabled={!admin}
                 onClick={() => amend({ locked: !edit.locked })}
               >
                 {edit.locked ? "Mở khóa" : "Khóa đơn"}
               </button>
             </div>
+            <div className="formBody77">
             {original &&
               active(original) &&
               can("status") &&
@@ -1532,7 +1548,9 @@ export default function Planner({
                 />
               )}
             <fieldset disabled={blocked}>
-              <div className="fields">
+              <details className="profile77" open={!original || typeof window==="undefined" || !window.matchMedia("(max-width:760px)").matches} onInvalidCapture={e=>{e.currentTarget.open=true}}>
+              <summary className="title77">Khách &amp; đặt phòng<span>{edit.name} · {edit.guests||"?"} khách</span></summary>
+              <div className="fields info77">
                 {(
                   [
                     "name",
@@ -1545,7 +1563,7 @@ export default function Planner({
                     "note",
                   ] as const
                 ).map((k, i) => (
-                  <label key={k}>
+                  <label key={k} data-field77={k}>
                     {
                       [
                         "Tên khách",
@@ -1599,7 +1617,7 @@ export default function Planner({
                     <option key={t}>{t}</option>
                   ))}
                 </datalist>
-                <label>
+                <label data-field77="status">
                   Trạng thái
                   <select
                     value={edit.status}
@@ -1620,9 +1638,10 @@ export default function Planner({
                       ))}
                   </select>
                 </label>
-                <label>
+                <label data-field77="printed">
                   <input
                     type="checkbox"
+                    disabled={!can("booking")&&!can("status")}
                     checked={edit.printed}
                     onChange={(e) => amend({ printed: e.target.checked })}
                   />{" "}
@@ -1689,19 +1708,21 @@ export default function Planner({
                   )}
                 </div>
               )}
+              </details>
+              <div className="title77">Lưu trú &amp; xếp căn</div>
               {edit.stays.map((s) => {
                 const line = edit.stays.filter((t) => t.line === s.line);
                 const ext = room(s.room)?.kind === "external";
                 return (
-                  <section key={s.id}>
+                  <section key={s.id} className="leg77">
                     <strong>
                       Căn #{s.line} · {nights(s.start, s.end) || 0} đêm
                     </strong>
                     <div className="fields">
                       <label>
-                        Loại căn
+                        Hạng khách đặt
                         <select
-                          disabled={!!s.room}
+                          disabled={!!s.room || (!!original&&!can("assign"))}
                           value={s.type}
                           onChange={(e) => change(s, { type: e.target.value })}
                         >
@@ -1737,47 +1758,11 @@ export default function Planner({
                         </label>
                       ))}
                       {(original || can("assign")) && (
-                        <label>
-                          Xếp căn / Thuê Host
-                          <select
-                            disabled={!!s.sent || !can("assign")}
-                            value={s.room}
-                            onChange={(e) =>
-                              change(s, { ...empty(s), room: e.target.value })
-                            }
-                          >
-                            <option value="">Chờ xếp</option>
-                            {[...pool,...rentals.map(rentalUnit)]
-                              .filter((r) => r.type === s.type)
-                              .map((r) => {
-                                const busy =
-                                  r.id !== s.room &&
-                                  ((data.byRoom.get(r.id) || []).some(
-                                    (x) =>
-                                      x.b.id !== edit.id && overlap(x.s, s),
-                                  ) ||
-                                    edit.stays.some(
-                                      (t) =>
-                                        t.id !== s.id &&
-                                        t.room === r.id &&
-                                        overlap(t, s),
-                                    ));
-                                return (
-                                  <option
-                                    key={r.id}
-                                    value={r.id}
-                                    disabled={busy}
-                                  >
-                                    {r.kind === "external"
-                                      ? "Host " + host(r) + " · "
-                                      : ""}
-                                    {r.code}
-                                    {busy ? " · Bận" : ""}
-                                  </option>
-                                );
-                              })}
-                          </select>
-                        </label>
+                        <Pick77 stay={s} current={room(s.room)} locked={!!s.sent||!can("assign")}
+                          options={[...pool,...rentals.map(rentalUnit)].filter(r=>fits77(edit,r,s)).map(r=>({
+                           unit:r, host:host(r),busy:r.id!==s.room&&((data.byRoom.get(r.id)||[]).some(x=>x.b.id!==edit.id&&overlap(x.s,s))||edit.stays.some(t=>t.id!==s.id&&t.room===r.id&&overlap(t,s)))
+                          }))}
+                          pick={id=>{if(s.room!==id)change(s,{...empty(s),room:id})}}/>
                       )}
                       {ext &&
                         (["cost", "sent"] as const)
@@ -1860,6 +1845,7 @@ export default function Planner({
                 ＋ Thêm căn
               </button>
             </fieldset>
+            </div>
             {error && <p role="alert">{error}</p>}
             <footer className="tools">
               <strong>

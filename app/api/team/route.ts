@@ -1106,6 +1106,13 @@ export async function POST(req: Request) {
           guard(new Set(o.stays.map((s) => s.id)).size === o.stays.length);
           for (const s of o.stays) {
             const t = prev?.stays.find((x) => x.id === s.id);
+            if(s.room && (s.room!==t?.room || s.type!==t?.type)){
+              const assigned=b.rooms.find(u=>u.id===s.room);
+              if(assigned?.kind==="internal" && assigned.type!==s.type){
+                guard(can("assign")&&assigned.active&&!assigned.maintenance&&roomBranch(assigned)===owner,"Căn khác chi nhánh hoặc không khả dụng.");
+                guard(!prev?.noburi||isBranch(prev.branch),"Xác định chi nhánh Noburi trước khi đổi hạng.");
+              }
+            }
             if (
               prev &&
               (!t ||

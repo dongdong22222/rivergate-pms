@@ -43,7 +43,7 @@ export function forecast(b:Board,branch:Branch,today:string,now:number){
    for(const o of b.orders){
     if(!confirmed(o))continue;
     for(const s of o.stays){
-     if(s.type!==room||s.start>date||s.end<=date)continue;
+     if((!s.room&&s.type!==room)||s.start>date||s.end<=date)continue;
      const internal=ids.has(s.room),waiting=!s.room&&orderBranch(o,b.rooms)===branch;
      if(!internal&&!waiting)continue;
      if(internal)assigned.add(s.room);else pending++;

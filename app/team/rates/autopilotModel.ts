@@ -207,9 +207,9 @@ export function occupancy(
   for (const o of b.orders.filter(active)) {
     const owner = orderBranch(o, b.rooms);
     for (const s of o.stays) {
-      if (s.type !== r || s.start > d || s.end <= d) continue;
+      if (s.start > d || s.end <= d) continue;
       if (ids.has(s.room)) assigned.add(s.room);
-      else if (owner === branch) {
+      else if (owner === branch && s.type===r) {
         if (!s.room) pending++;
         else if (b.rooms.some((u) => u.id === s.room && u.kind === "external"))
           outside++;

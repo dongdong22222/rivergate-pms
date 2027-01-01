@@ -861,6 +861,7 @@ export default function Team() {
             )}
             {tab === "Lịch" && snapshot && (
               <Planner
+                branchView={branchView}
                 recordStay={recordStay}
                 salesChannels={b.salesChannels}
                 saveChannels={(channels)=>send({op:"salesChannels",channels})}
